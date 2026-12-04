@@ -41,3 +41,12 @@ Keep input delivery acknowledged and working files on the internal temporary
 disk. Extend one peripheral at a time: synthetic SD, then verified audio output
 are proposed next slices. A cable indicator is not an implemented I2S stream.
 Do not replace physical acceptance with simulator results.
+
+## Unreleased PLAUD Link: preparation complete
+
+The firmware session mode, Note Pro functional simulator and Companion local
+sessions/import/capture have software checks. Keep hardware flashing and
+Framewright handoff deferred until the owner explicitly resumes those phases.
+After unboxing, verify the real Note Pro geometry/button behavior, authorize the
+official client and implement/validate live account content mapping. Real microphone
+recording, input loss and native save dialogs still require their acceptance checks.

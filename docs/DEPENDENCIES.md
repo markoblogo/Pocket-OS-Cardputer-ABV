@@ -51,3 +51,16 @@ Firmware dependencies above are unchanged by this host feature. Original owner
 photographs and EXIF are excluded. The optional module texture contains only a
 rectified crop of the printed mass-produced label. Rendering/capture receipts
 identify geometry and firmware hashes; see EMULATOR.md and FRAMEWRIGHT.md.
+
+## Unreleased PLAUD Link
+
+| Dependency | Pin / source | Boundary |
+| --- | --- | --- |
+| Official PLAUD MCP client | `@plaud-ai/mcp@0.3.16`; registry integrity in `integrations/plaud-import-v1.json` | Optional external install; no client or account started automatically; fixture-only transport tests |
+| PLAUD wordmark | Manufacturer PNG, SHA-256 `1631f567099e326491c85f9afbeabd7077213c31601038148cb3b85b8465da53` | Product identification; third-party branding, outside project MIT; see `tools/plaud_ui/BRANDING.md` |
+| FFmpeg | Existing host CLI, not bundled | Timestamped-PNG screencast encoding; no microphone opened by movie capture |
+| AVFoundation / WebKit / AppKit | macOS SDK frameworks | Optional native microphone helper and file dialogs; build on Mac, physical interaction acceptance separate |
+
+PLAUD geometry is reconstructed by `tools/emulator/build_plaud.py`; generated
+Blender/GLB assets and local demo captures remain under ignored `build/`, not the
+source commit. Existing M5Stack/Three.js/DejaVu provenance above still applies.

@@ -137,6 +137,9 @@ def main():
                 elif self.path == "/state":
                     state = json.loads((directory / "state.json").read_text())
                     state.update({"source": "emulated-st7789", "width": 240, "height": 135})
+                    manifest = directory / "manifest.json"
+                    if manifest.is_file():
+                        state["firmware_inputs"] = json.loads(manifest.read_text()).get("firmware_inputs", {})
                     with lock:
                         state["host_audio"] = dict(audio_state)
                     self.reply(200, json.dumps(state).encode())

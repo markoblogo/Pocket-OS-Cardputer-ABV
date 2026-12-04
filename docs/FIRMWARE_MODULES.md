@@ -50,3 +50,7 @@ establish keyboard or screen acceptance.
 and local-only controls. It does not add firmware screens or a second app
 runtime. Geometry/animation is presentation; all displayed app pixels come from
 the real firmware SPI traffic. See [EMULATOR.md](EMULATOR.md).
+
+Unreleased PLAUD mode: `plaud_session` owns bounded notes, relative times and
+pending-file publication; `plaud_app` owns UI/navigation. Main-loop code alone
+provides SD availability and key dispatch. No PLAUD radio protocol is added.

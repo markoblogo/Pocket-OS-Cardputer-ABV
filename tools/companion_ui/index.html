@@ -853,7 +853,7 @@ body>*:not(#simpleCompanion):not(dialog):not(#toast):not(script):not(style){disp
     <section class="simple-panel" id="simpleVoice"><h2>Записи</h2><p>Откройте Transfer на Cardputer и подключите Mac к его Wi-Fi. USB для выгрузки записей недостаточно.</p><div id="simpleVoiceActions"></div><p class="simple-help">Оригиналы остаются на устройстве. Для расшифровки нужен отдельно установленный локальный движок.</p></section>
   </div>
   <section class="simple-result"><div class="simple-job" id="simpleJob" role="status">Готов к работе</div><details id="simpleLog"><summary>Подробности последней операции</summary></details></section>
-  <details><summary>Дополнительно: прошивка, заметки и время</summary><div class="simple-extra" id="simpleExtra"></div></details>
+  <details><summary>Дополнительно: прошивка, заметки и время</summary><div class="simple-extra" id="simpleExtra"></div><p><a href="/studio/" style="color:inherit">[ PLAUD Link / 3D Studio ]</a> — опциональный симулятор и общие сессии. Аккаунт не подключён.</p></details>
   <footer>Ничего не переносится и не прошивается автоматически. Перед отключением SD дождитесь завершения операции и извлеките диск в Finder.</footer>`;
   document.body.append(root);
   function move(id, target, label) {const node=el(id);if(!node)return;el(target).append(node);if(label)node.textContent=label;return node;}

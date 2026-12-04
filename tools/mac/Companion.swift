@@ -1,7 +1,7 @@
 import Cocoa
 import WebKit
 
-final class Companion: NSObject, NSApplicationDelegate, WKNavigationDelegate {
+final class Companion: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, NSWindowDelegate {
     var window: NSWindow!
     var web: WKWebView!
     var server: Process?
@@ -14,7 +14,8 @@ final class Companion: NSObject, NSApplicationDelegate, WKNavigationDelegate {
         let submenu = NSMenu(); submenu.addItem(withTitle: "Quit Cardputer Companion", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"); item.submenu = submenu; NSApp.mainMenu = menu
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 760), styleMask: [.titled,.closable,.miniaturizable,.resizable], backing: .buffered, defer: false)
         window.title = "Cardputer Companion"; window.minSize = NSSize(width: 540, height: 550)
-        web = WKWebView(); web.navigationDelegate = self; window.contentView = web
+        window.delegate = self
+        web = WKWebView(); web.navigationDelegate = self; web.uiDelegate = self; window.contentView = web
         window.center(); window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
         web.loadHTMLString("<html><body style='font:18px -apple-system;padding:50px;background:#f5f5f0'><h2>Cardputer Companion</h2><p>Запускаем приложение…</p></body></html>", baseURL:nil)
         start()
@@ -54,6 +55,7 @@ final class Companion: NSObject, NSApplicationDelegate, WKNavigationDelegate {
         let alert=NSAlert();alert.messageText="Companion не запущен";alert.informativeText=message;alert.runModal()
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool {true}
+    func windowShouldClose(_ sender:NSWindow)->Bool {NSApp.terminate(nil);return false}
     func applicationShouldTerminate(_ sender:NSApplication)->NSApplication.TerminateReply {
         guard server?.isRunning == true else{return .terminateNow}
         var request=URLRequest(url:URL(string:"http://127.0.0.1:\(port)/api/status")!);request.timeoutInterval=3
@@ -67,7 +69,21 @@ final class Companion: NSObject, NSApplicationDelegate, WKNavigationDelegate {
     }
     func webView(_ webView:WKWebView,decidePolicyFor navigationAction:WKNavigationAction,decisionHandler:@escaping(WKNavigationActionPolicy)->Void){
         guard let url=navigationAction.request.url else{decisionHandler(.cancel);return}
-        if url.scheme=="about" || (url.scheme=="http" && url.host=="127.0.0.1" && url.port==port){decisionHandler(.allow)}else{decisionHandler(.cancel)}
+        let local = (url.scheme=="http" && url.host=="127.0.0.1" && url.port==port)
+        let localBlob = url.absoluteString.hasPrefix("blob:http://127.0.0.1:\(port)/")
+        if (local || localBlob) && navigationAction.shouldPerformDownload {decisionHandler(.download)}
+        else if url.scheme=="about" || local || localBlob {decisionHandler(.allow)}else{decisionHandler(.cancel)}
+    }
+    func webView(_ webView:WKWebView,navigationAction:WKNavigationAction,didBecome download:WKDownload){download.delegate=self}
+    func webView(_ webView:WKWebView,navigationResponse:WKNavigationResponse,didBecome download:WKDownload){download.delegate=self}
+    func download(_ download:WKDownload,decideDestinationUsing response:URLResponse,suggestedFilename:String,completionHandler:@escaping(URL?)->Void){
+        let panel=NSSavePanel();panel.title="Сохранить экспорт Companion"
+        panel.nameFieldStringValue=(suggestedFilename as NSString).lastPathComponent;panel.canCreateDirectories=true
+        panel.beginSheetModal(for:window){answer in completionHandler(answer == .OK ? panel.url : nil)}
+    }
+    func webView(_ webView:WKWebView,runOpenPanelWith parameters:WKOpenPanelParameters,initiatedByFrame frame:WKFrameInfo,completionHandler:@escaping([URL]?)->Void){
+        let panel=NSOpenPanel();panel.canChooseDirectories=false;panel.canChooseFiles=true;panel.allowsMultipleSelection=parameters.allowsMultipleSelection
+        panel.beginSheetModal(for:window){answer in completionHandler(answer == .OK ? panel.urls : nil)}
     }
 }
 let app=NSApplication.shared

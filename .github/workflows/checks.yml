@@ -23,6 +23,9 @@ jobs:
         run: |
           node --input-type=module --check < tools/emulator/device.js
           node --check tools/emulator/capture_device.cjs
+          node --check tools/emulator/capture_studio.cjs
+          node --check tools/emulator/studio_layout_check.cjs
+          node --input-type=module --check < tools/plaud_ui/plaud_scene.js
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: markoblogo/TONFELD

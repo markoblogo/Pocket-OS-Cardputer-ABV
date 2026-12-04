@@ -1,0 +1,13 @@
+{
+  "status": "PRE_HARDWARE_PREPARATION_LIVE_ACCOUNT_NOT_TESTED",
+  "official_client": "@plaud-ai/mcp@0.3.16",
+  "npm_integrity": "sha512-BDqIO8+GLhNpmZmfTB2Kx6bBDBhDcp5b7TQdDlc3j+zo0H9sP0NQ5zOSAKp+UbobewpDXGxNptJVtE5GjqfrfA==",
+  "checked_at": "2026-12-04",
+  "sources": ["https://docs.plaud.ai/plaud-mcp-cli/mcp", "https://docs.plaud.ai/plaud-mcp-cli/cli"],
+  "device": {"model": "Plaud Note Pro", "owner_color": "black", "physical_record_control": false, "battery_telemetry": "UNKNOWN"},
+  "default": {"enabled": false, "cloud_connected": false, "automatic_client_installation": false},
+  "content_kinds": ["transcript", "summary", "audio"],
+  "legacy_read_tools": ["get_current_user", "list_files", "get_file", "get_note", "get_transcript"],
+  "v4_read_tools": ["list_recordings", "list_folder", "get_node", "get_recording", "read_content", "batch_read", "get_recording_status", "search_recordings", "search_files"],
+  "rules": ["discover actual schemas", "import only explicitly selected content", "do not expose signed URLs to the viewer", "no recording controls", "no processing mutations", "never infer auth or paid entitlements from a package install"]
+}

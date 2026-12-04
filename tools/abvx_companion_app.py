@@ -23,6 +23,7 @@ from pathlib import Path
 
 import abvx_companion as core
 import voice_companion
+from plaud_routes import PlaudRoutes
 from needle_intent_adapter import build_intent_adapter
 
 PROJECT_ROOT = Path(os.environ.get("ABVX_PROJECT_ROOT", Path(__file__).resolve().parent.parent)).expanduser().resolve()
@@ -46,6 +47,7 @@ IMPORT_LOCK = threading.Lock()
 SD_OVERRIDE = None
 INTENT_ADAPTER = build_intent_adapter(os.environ.get("ABVX_INTENT_ADAPTER", "rule_based"))
 LOCAL_MODEL_URL = os.environ.get("CARDPUTER_LOCAL_MODEL_URL", "http://127.0.0.1:8766").rstrip("/")
+PLAUD = PlaudRoutes(PROJECT_ROOT, BACKUP_ROOT)
 
 
 def now_stamp():
@@ -296,6 +298,8 @@ def device_status():
         result["sd"]["error"] = str(exc)
     if IMPORT_LOCK.locked():
         result["job"] = {**result["job"], "name": "FILE TRANSFER", "state": "RUNNING", "returncode": None}
+    if PLAUD.busy():
+        result["job"] = {**result["job"], "name": "PLAUD LINK CAPTURE", "state": "RUNNING", "returncode": None}
     job_running = result["job"]["state"] == "RUNNING"
     result["project_ready"] = (PROJECT_ROOT / "CMakeLists.txt").is_file() and (PROJECT_ROOT / "main/main.cpp").is_file()
     result["ready_build"] = IDF_EXPORT.is_file() and result["project_ready"] and not job_running
@@ -337,7 +341,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "no-referrer")
-        self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:")
+        self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self' blob:; img-src 'self' data: blob:; media-src 'self' blob:")
 
     def _host_ok(self):
         return self.headers.get("Host", "").split(":", 1)[0] in ("127.0.0.1", "localhost")
@@ -369,6 +373,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         path = urllib.parse.urlsplit(self.path).path
         try:
+            if PLAUD.get(self, path, STATE.token):
+                return
             if path == "/":
                 body = UI_FILE.read_text(encoding="utf-8").replace("__ABVX_TOKEN__", STATE.token).encode()
                 self.send_response(200)
@@ -412,6 +418,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         route = urllib.parse.urlsplit(self.path)
         try:
+            if PLAUD.post(self, route.path):
+                return
             if route.path == "/api/intent/resolve":
                 status = device_status()
                 payload = validate_payload_json(self._read_json())
@@ -487,7 +495,7 @@ class Handler(BaseHTTPRequestHandler):
                 STATE.start("FLASH", idf_command("flash", port))
                 self._json(202, {"ok": True, "message": f"Flash started on {port}"})
             elif route.path == "/api/shutdown":
-                if IMPORT_LOCK.locked() or STATE.snapshot()["state"] == "RUNNING":
+                if IMPORT_LOCK.locked() or STATE.snapshot()["state"] == "RUNNING" or PLAUD.busy():
                     raise RuntimeError("wait for the active build/flash job")
                 self._json(200, {"ok": True, "message": "Companion stopped"})
                 threading.Thread(target=self.server.shutdown, daemon=True).start()
@@ -621,6 +629,7 @@ def main():
         pass
     finally:
         server.server_close()
+        PLAUD.close()
 
 
 if __name__ == "__main__":

@@ -7,3 +7,12 @@ cardputer_upload.py
 needle_intent_adapter.py
 prepare_music.py
 voice_companion.py
+plaud_link.py
+plaud_microphone.py
+plaud_routes.py
+plaud_cloud.py
+plaud_ui/index.html
+plaud_ui/plaud_scene.js
+plaud_ui/plaud-wordmark.png
+plaud_ui/BRANDING.md
+mac/PlaudMic.swift

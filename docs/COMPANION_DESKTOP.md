@@ -65,3 +65,18 @@ unknown until a status response arrives, rather than inferred from CSS classes.
 Voice request acknowledgement is not described as completed offload. Wi-Fi
 errors provide connection guidance while preserving the detailed operation log.
 These changes do not establish a working device connection or install AI models.
+
+## Unreleased PLAUD Link
+
+**Additional actions → PLAUD Link / 3D Studio** opens `/studio/` in the same
+Companion service. The option is disabled by default. Choose Cardputer, PLAUD or
+the joint scene; create a local session and explicitly enable capture/import.
+
+Generated 3D assets require the full checkout and an existing Blender installation.
+The small source kit includes the UI, microphone-helper source, branding notice
+and [PLAUD guide](PLAUD_LINK.md); it does not contain generated models or QEMU/ROM.
+
+Manual transcript/summary and Cardputer session TXT import are implemented. The
+read-only MCP transport is fixture-tested; live account mapping and real microphone
+acceptance are pending. It does not remotely start the physical PLAUD. Physical
+flashing, account activation and Framewright handoff require a separate owner command.

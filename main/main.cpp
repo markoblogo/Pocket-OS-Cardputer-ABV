@@ -40,6 +40,7 @@
 
 #include "assets/abvx_splash.h"
 #include "games_app.h"
+#include "plaud_app.h"
 #include "gnss_service.h"
 #include "journey_service.h"
 #include "reader_catalog.h"
@@ -175,7 +176,8 @@ uint32_t connection_upload_last_activity_ms = 0;
 
 LGFX_Sprite canvas(&M5.Display);
 
-enum class Screen { Launcher, Dashboard, MusicList, MusicInfo, MusicPlaying, ReaderList, ReaderView, ReaderSpeed, NotesList, NotesView, NotesEdit, NotesDeleteConfirm, RecorderList, RecorderRecording, RecorderPlaying, RecorderDeleteConfirm, TimeApp, FilesList, FilesInfo, FilesDeleteConfirm, Randomizer, HabitsList, HabitsStats, HabitsManage, HabitsEdit, HabitsDisableConfirm, Settings, Connections, InboxList, InboxDetail, GnssLab, Running, Games, Message };
+enum class Screen { Launcher, Dashboard, MusicList, MusicInfo, MusicPlaying, ReaderList, ReaderView, ReaderSpeed, NotesList, NotesView, NotesEdit, NotesDeleteConfirm, RecorderList, RecorderRecording, RecorderPlaying, RecorderDeleteConfirm, TimeApp, FilesList, FilesInfo, FilesDeleteConfirm, Randomizer, HabitsList, HabitsStats, HabitsManage, HabitsEdit, HabitsDisableConfirm, Settings, Connections, InboxList, InboxDetail, GnssLab, Running, Plaud, Games, Message };
+constexpr int LAUNCHER_APP_COUNT = 14;
 enum class Key { None, Up, Down, Left, Right, Ok, Back, Home, One, Two, Backspace };
 enum class VolumeMode { Mute = 0, Mid = 1, Loud = 2 };
 enum class SpeedMode { OneWord = 0, TwoWords = 1, Line = 2 };
@@ -4182,6 +4184,11 @@ void openLauncherApp(int index)
         blockInput(250);
     }
     else if (index == 12) {
+        plaud::enter();
+        screen = Screen::Plaud;
+        blockInput(250);
+    }
+    else if (index == 13) {
         games::enter(M5.millis());
         screen = Screen::Games;
         blockInput(250);
@@ -4315,8 +4322,9 @@ void drawCyberAccent()
 
 void drawLauncher()
 {
-    static const char* labels[] = {"[#] LISTEN", "[=] READ", "[+] WRITE", "[o] VOICE", "[~] TIME", "[*] FILES", "[?] DECIDE", "[x] ROUTINES", "[%] SETTINGS", "[~] TRANSFER", "[>] INBOX", "[^] JOURNEY", "[G] GAMES"};
+    static const char* labels[] = {"[#] LISTEN", "[=] READ", "[+] WRITE", "[o] VOICE", "[~] TIME", "[*] FILES", "[?] DECIDE", "[x] ROUTINES", "[%] SETTINGS", "[~] TRANSFER", "[>] INBOX", "[^] JOURNEY", "[P] PLAUD", "[G] GAMES"};
     constexpr int launcher_count = sizeof(labels) / sizeof(labels[0]);
+    static_assert(launcher_count == LAUNCHER_APP_COUNT, "Launcher count must match navigation");
     canvas.fillScreen(uiBg());
     drawCyberAccent();
     canvas.setTextSize(2);
@@ -7702,6 +7710,7 @@ void drawIfDirty()
     else if (screen == Screen::GnssLab) drawGnssLab();
     else if (screen == Screen::Running) drawRunning();
     else if (screen == Screen::Games) games::draw(canvas, {uiBg(), uiFg(), uiDim(), uiAccent()});
+    else if (screen == Screen::Plaud) plaud::draw(canvas, {uiBg(), uiFg(), uiDim(), uiAccent()}, M5.millis());
     else drawMessage();
     dirty = false;
 }
@@ -7962,6 +7971,7 @@ void handleKey(KeyEvent ev)
         screen != Screen::GnssLab &&
         screen != Screen::Running &&
         screen != Screen::Games &&
+        screen != Screen::Plaud &&
         screen != Screen::MusicList &&
         screen != Screen::MusicInfo &&
         screen != Screen::MusicPlaying) return;
@@ -7973,8 +7983,8 @@ void handleKey(KeyEvent ev)
     if (handleOneButtonCapture(ev)) return;
 
     if (screen == Screen::Launcher) {
-        if (ev.key == Key::Up) { launcher_index = (launcher_index + 12) % 13; pulseUi(); }
-        else if (ev.key == Key::Down) { launcher_index = (launcher_index + 1) % 13; pulseUi(); }
+        if (ev.key == Key::Up) { launcher_index = (launcher_index + LAUNCHER_APP_COUNT - 1) % LAUNCHER_APP_COUNT; pulseUi(); }
+        else if (ev.key == Key::Down) { launcher_index = (launcher_index + 1) % LAUNCHER_APP_COUNT; pulseUi(); }
         else if (ev.key == Key::Home) { launcher_index = 0; scanMusic(); screen = Screen::MusicList; pulseUi(); }
         else if (ev.key == Key::Two) resumeContext();
         else if (ev.key == Key::Ok) openLauncherApp(launcher_index);
@@ -7982,6 +7992,19 @@ void handleKey(KeyEvent ev)
         return;
     }
 
+    if (screen == Screen::Plaud) {
+        plaud::Input input = plaud::Input::Other;
+        if (ev.key == Key::Ok) input = plaud::Input::Ok;
+        else if (ev.key == Key::Home) input = plaud::Input::Home;
+        else if (ev.key == Key::Back) input = plaud::Input::Back;
+        else if (ev.key == Key::Backspace) input = plaud::Input::Backspace;
+        const char c = ev.name && ev.name[0] && !ev.name[1] ? ev.name[0] : 0;
+        std::string err;
+        const bool storage_ready = (input == plaud::Input::Ok || input == plaud::Input::Home) && ensureNotesDir(&err);
+        if (plaud::handle(input, c, M5.millis(), storage_ready ? NOTES_DIR : "")) screen = Screen::Launcher;
+        dirty = true;
+        return;
+    }
     if (screen == Screen::Games) {
         games::Input input = games::Input::Other;
         switch (ev.key) {
@@ -8976,6 +8999,7 @@ extern "C" void app_main(void)
             dirty = true;
         }
         if (screen == Screen::Games && games::update(now)) dirty = true;
+        if (screen == Screen::Plaud && plaud::update(now)) dirty = true;
         if (!display_off && now - marquee_last_frame_ms >= 180) {
             if (screen == Screen::MusicList ||
                 screen == Screen::MusicInfo || screen == Screen::MusicPlaying ||

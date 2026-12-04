@@ -102,3 +102,11 @@ timeline, a raycast click on the second-row leftmost key is checked against
 TCA8418 row 1 / column 0 (Tab). The decoded H.264 editing copy is 1600x1000,
 30 fps, approximately 18 seconds, silent. Portrait Tetris, DOOM LITE and final
 Launcher were inspected in decoded frames. This is emulator evidence only.
+
+## Unreleased PLAUD Studio
+
+[PLAUD Link](PLAUD_LINK.md) adds separate/joint scenes and `window.PocketStudio`.
+Its capture burns provenance labels into the 1080p movie; PLAUD is functional
+simulation while the ADV screen remains actual emulated firmware. Local video
+preparation does not authorize transfer into Framewright or mutation of a running
+production. That handoff remains deferred until the owner requests it.

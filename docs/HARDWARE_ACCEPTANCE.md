@@ -60,3 +60,11 @@ it must identify the candidate and avoid claims about untested features.
   No firmware-induced SD damage is inferred.
 
 These observations do not validate new rc3 game graphics or upgraded vendor code.
+
+## PLAUD Link pre-hardware block — 2026-12-04
+
+Firmware mode compiled and exercised in QEMU only. Host session/render tests and
+Mac Studio synthetic captures are software evidence. Physical ADV/SD acceptance,
+PLAUD unboxing, account authorization, live content mapping and microphone/input
+loss tests remain pending. No device was flashed; no account/premium activation
+or Framewright handoff occurred. See PLAUD_LINK.md and SMOKE_TEST.md.

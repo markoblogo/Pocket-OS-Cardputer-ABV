@@ -15,7 +15,8 @@ def package(root: Path, output: Path) -> Path:
     runtime = [line for line in (root / "tools/companion_runtime_files.txt").read_text().splitlines()
                if line and not line.startswith("#")]
     files = ["LICENSE", "docs/COMPANION_DESKTOP.md", "docs/VOICE_TO_TEXT.md",
-             "docs/DATA_SAFETY.md", "tools/install_companion_app.zsh",
+             "docs/DATA_SAFETY.md", "docs/PLAUD_LINK.md", "docs/THIRD_PARTY_NOTICES.md",
+             "tools/install_companion_app.zsh",
              "tools/companion_runtime_files.txt", "tools/mac/Companion.swift",
              "tools/mac/ABVx.icns", "tools/companion_ui/index.html"]
     files += ["tools/" + name for name in runtime]
@@ -38,6 +39,7 @@ def package(root: Path, output: Path) -> Path:
                         "Run: zsh tools/install_companion_app.zsh\n"
                         "Read docs/COMPANION_DESKTOP.md first.\n"
                         "Firmware build/flash needs a full project checkout and ESP-IDF.\n"
+                        "PLAUD Studio needs the full checkout and separately generated 3D assets; see docs/PLAUD_LINK.md.\n"
                         "No model weights, recordings or personal settings are included.\n")
     checksum = output / "SHA256SUMS.txt"
     old = checksum.read_text() if checksum.exists() else ""

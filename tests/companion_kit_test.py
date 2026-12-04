@@ -22,6 +22,9 @@ with tempfile.TemporaryDirectory() as directory:
         names = bundle.namelist()
         assert "ABVx-Companion/tools/install_companion_app.zsh" in names
         assert "ABVx-Companion/tools/abvx_companion_app.py" in names
+        assert "ABVx-Companion/docs/PLAUD_LINK.md" in names
+        assert "ABVx-Companion/tools/plaud_ui/BRANDING.md" in names
+        assert "ABVx-Companion/tools/plaud_ui/plaud-wordmark.png" in names
         assert not any(".app/" in name or "__pycache__" in name for name in names)
         assert not any(name.endswith((".mp3", ".wav", ".cact")) for name in names)
 print("Companion source kit: PASS")

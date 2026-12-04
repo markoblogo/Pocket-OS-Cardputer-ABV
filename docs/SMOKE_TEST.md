@@ -158,3 +158,16 @@ Record release-gate results in `HARDWARE_ACCEPTANCE.md`, with the exact commit.
    screen dimensions, SD availability and audio after orientation changes.
 5. Film only passing paths for DEMO_PLAN.md. Host render fixtures are not physical
    display/input acceptance. GPS is paused and is not part of this Games check.
+
+## Unreleased PLAUD mode
+
+Record results in HARDWARE_ACCEPTANCE.md after the owner flashes the build.
+
+1. Launcher PLAUD opens; ENTER starts a note session, not the physical recorder.
+2. Type a note and ENTER; empty ENTER adds a relative marker. GO includes the
+   current draft, ends the session and then returns on the next GO after save.
+3. With SD, inspect notes/Pxxxxxx.TXT: closed state, retained notes/offsets and
+   no overwriting of other files. Import it into Companion and repeat without duplicates.
+4. Without SD, verify RAM ONLY/UNSAVED, retry behavior and explicit discard.
+5. Music/Reader/Games remain accessible. Check interruption/power loss separately;
+   an open saved session must never be reported as a successfully closed session.

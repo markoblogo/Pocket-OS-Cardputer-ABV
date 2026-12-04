@@ -109,6 +109,19 @@ SD, Wi-Fi/GNSS, accurate battery behaviour and firmware audio are not qualified.
 The Mac audio-output indicator and headphone-cable visual do not create an audio
 stream. QEMU/ROM and model weights are not bundled in the source kit.
 
+### In development: PLAUD Link
+
+Source development after rc4 adds an optional black Note Pro functional simulator,
+standalone/joint 3D scenes, local Companion sessions and screencast capture.
+The PLAUD Launcher mode captures notes/time markers for import into Companion.
+Physical PLAUD and account integration remain unverified; this is not included
+in the published rc4 assets. [Preparation and limits](docs/PLAUD_LINK.md).
+
+![PLAUD Studio with the Cardputer PLAUD mode](docs/media/plaud-studio.png)
+
+QEMU firmware display beside a functional Note Pro simulation. This is a rendered
+demo, not a physical-device photograph or a confirmed cloud connection.
+
 ## Your files
 
 - MP3 duplicates are identified by content; titles have readable ASCII fallbacks.

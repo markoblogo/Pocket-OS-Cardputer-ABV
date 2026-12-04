@@ -2,7 +2,11 @@
 
 ## Unreleased
 
-No changes yet.
+- Add a separate PLAUD Launcher mode for session notes/markers, safe SD snapshots, explicit RAM-only fallback and Companion TXT import; no remote physical-recorder control.
+
+- Prepare optional PLAUD Link: black Note Pro 3D functional simulation, independent/joint scenes, local sessions, idempotent capture and verified manual import/export.
+- Add a consent-gated native Mac microphone helper, read-only MCP transport contract and source-labelled screencast capture. Physical PLAUD/account acceptance is deferred.
+- Preserve the canonical ADV firmware viewer/input path and stop only owned virtual-board processes.
 
 ## 0.3.0-rc4 - 2026-12-04
 

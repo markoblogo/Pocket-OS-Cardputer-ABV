@@ -3,6 +3,8 @@ idf_component_register(
         "main.cpp"
         "games_app.cpp"
         "games_core.cpp"
+        "plaud_app.cpp"
+        "plaud_session.cpp"
         "gnss_service.cpp"
         "journey_service.cpp"
         "persistence.cpp"

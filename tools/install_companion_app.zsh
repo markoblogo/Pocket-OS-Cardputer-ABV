@@ -14,11 +14,13 @@ APP="$STAGE/ABVx Companion.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/companion_ui"
 while IFS= read -r name; do
   [[ -z "$name" || "$name" == \#* ]] && continue
+  mkdir -p "$APP/Contents/Resources/$(dirname "$name")"
   cp "$ROOT/tools/$name" "$APP/Contents/Resources/$name"
 done < "$ROOT/tools/companion_runtime_files.txt"
 cp "$ROOT/tools/companion_ui/index.html" "$APP/Contents/Resources/companion_ui/"
 cp "$ROOT/tools/mac/ABVx.icns" "$APP/Contents/Resources/ABVx.icns"
 xcrun swiftc -O "$ROOT/tools/mac/Companion.swift" -o "$APP/Contents/MacOS/ABVx Companion" -framework Cocoa -framework WebKit
+xcrun swiftc -O "$ROOT/tools/mac/PlaudMic.swift" -o "$APP/Contents/MacOS/PlaudMic" -framework AVFoundation
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -33,6 +35,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>CFBundleVersion</key><string>5</string>
 <key>ABVxReleaseVersion</key><string>0.3.0-rc4</string>
 <key>NSHighResolutionCapable</key><true/>
+<key>NSMicrophoneUsageDescription</key><string>PLAUD Link records the Mac microphone locally only after you choose Start and confirm.</string>
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 </dict></plist>
 PLIST

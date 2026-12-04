@@ -38,3 +38,15 @@ need their physical checks. M5Burner/stable publication is a separate gate.
 The next small steps are Reader device acceptance and the real-device media
 filming plan. Emulator footage is labelled as emulation; it cannot prove SD,
 GNSS, speaker quality, charging or electrical behaviour.
+
+## Unreleased PLAUD preparation
+
+An optional Note Pro functional simulator and joint ADV scene extend the existing
+Companion. Sessions, synthetic capture, manual content import/export and filming
+are implemented and software-tested. The separate PLAUD firmware mode captures
+relative-time notes/markers into SD Notes with a RAM-only fallback and imports through Studio. No physical
+flash/device/account/premium activation occurred. The official
+MCP transport is fixture-tested only; live import mapping and microphone hardware
+acceptance remain pending. Physical flashing and Framewright handoff are deferred
+until a separate owner command. See [PLAUD Link](PLAUD_LINK.md). Published rc4
+binaries are unchanged.

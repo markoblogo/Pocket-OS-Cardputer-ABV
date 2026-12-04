@@ -44,3 +44,17 @@ Companion verifies device hashes, writes durable content-addressed backups and
 records the inventory only after every WAV is saved. Device files are not deleted.
 Companion Flash runs a fresh offload first and fails closed if it cannot complete.
 Legacy migration is documented separately in INSTALL.md.
+
+## Unreleased PLAUD sessions
+
+Cardputer writes bounded PLAUD notes/relative markers into `notes/Pxxxxxx.TXT`
+through a pending snapshot with readback verification before rename. An externally
+changed snapshot is not replaced. Save errors retain RAM/pending data and display
+UNSAVED/RAM ONLY; open snapshots after interruption are not closed-session proof.
+Physical FAT/power-loss acceptance remains pending. No new formatting is added.
+
+Companion stores source objects separately from local annotations; repeated imports
+verify existing hashes and retain changed versions. Manual exports are not verified
+cloud identities. ZIP export includes the chosen session's attachments. Local
+model captures and prepared Framewright materials do not authorize any transfer.
+See [PLAUD Link](PLAUD_LINK.md) for storage paths and the separate physical gates.

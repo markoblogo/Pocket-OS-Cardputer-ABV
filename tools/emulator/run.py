@@ -10,6 +10,7 @@ import subprocess
 import sys
 import time
 import tempfile
+import signal
 
 p = argparse.ArgumentParser(description=__doc__)
 p.add_argument('--qemu', required=True, type=Path)
@@ -87,6 +88,9 @@ command = [str(args.qemu.resolve()), '-L', str(args.rom_dir.resolve()), '-machin
 if args.gdb_port:
     command += ['-gdb', f'tcp:127.0.0.1:{args.gdb_port}']
 children = []
+def stop_owned_children(signum, frame):
+    raise KeyboardInterrupt
+signal.signal(signal.SIGTERM, stop_owned_children)
 try:
     with (output / 'qemu.log').open('w') as log:
         children.append(subprocess.Popen(command, env=env, stdout=log, stderr=log))
@@ -94,7 +98,7 @@ try:
         print(f'Viewer: http://127.0.0.1:{args.port}/\nRun directory: {output}\nCtrl-C stops this virtual board.', flush=True)
         while all(child.poll() is None for child in children):
             time.sleep(.25)
-        raise SystemExit('Emulator or bridge stopped; inspect qemu.log')
+        raise SystemExit('Emulator or bridge stopped: ' + str([child.poll() for child in children]) + '; inspect qemu.log')
 except KeyboardInterrupt:
     pass
 finally:

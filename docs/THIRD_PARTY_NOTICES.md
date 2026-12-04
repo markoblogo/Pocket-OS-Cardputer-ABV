@@ -26,3 +26,10 @@ source locations. M5Burner stable publication still requires the hardware gate.
 Third-party product marks identify the device being emulated. They do not imply
 M5Stack endorsement. Module-label artwork is a device-reference crop, not a new
 Pocket OS identity.
+
+## Unreleased PLAUD presentation
+
+PLAUD device branding/wordmark is third-party product identification, not covered
+by the project MIT license. Source and limits: `tools/plaud_ui/BRANDING.md`. The
+geometry is reconstructed from manufacturer views and awaits physical comparison.
+No PLAUD firmware, account materials or original owner photographs are bundled.
