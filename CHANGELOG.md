@@ -16,6 +16,7 @@ No changes yet.
 - Add official-geometry 3D ADV presentation, labelled/clickable keys, Go/virtual
   Reset, orientation presets and receipt-backed whole-device video capture.
 - Separate the Mac output-route/cable indicator from unimplemented firmware audio.
+- Update player documentation and CI to TONFELD; retain compatible v1 wire headers.
 - Refresh current documentation, archive the superseded negative emulator probe,
   retain physical acceptance boundaries and package the optional emulator assets.
 

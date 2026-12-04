@@ -20,7 +20,7 @@ patched emulator. A synthetic empty Voice filesystem is created only inside a
 new virtual flash image; physical flash and user recordings are never read.
 
 Current apps remain Music, Reader, internal Voice, Notes, Inbox, Time, Routines,
-Files, Transfer, Games and optional YTMamp control. DOOM LITE is the integrated
+Files, Transfer, Games and optional TONFELD control. DOOM LITE is the integrated
 original raycaster, not the original Doom engine. Media stays local; AI services
 are optional host tools. [Roadmap](ROADMAP.md).
 

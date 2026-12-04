@@ -31,7 +31,7 @@ exports internal recordings. Everyday use works without an AI service.
 | Notes / Inbox | Keyboard capture, local history and recovery-aware persistence |
 | Time / Routines / Files | Timers, habits and access to SD content |
 | Transfer | Temporary Wi-Fi AP for internal Voice, clock sync and staged uploads |
-| YTMamp remote | Optional token-protected LAN controls; [YTMamp setup guide](docs/YTMAMP.md) |
+| TONFELD remote | Optional token-protected LAN controls; [TONFELD setup guide](docs/TONFELD.md) |
 | Journey | Experimental GNSS tracking; hardware work is paused |
 
 ## Games that fit the screen
@@ -144,7 +144,7 @@ licenses; see [third-party notices](docs/THIRD_PARTY_NOTICES.md).
 <!-- ABVX:ECOSYSTEM:BEGIN -->
 ## ABVX ecosystem
 
-- [YTMamp](https://github.com/markoblogo/YTMamp/releases/latest) — Controls YTMamp through the versioned, token-protected cast API and checks the shared contract in CI. Current release: `v0.9.0`.
+- [TONFELD](https://github.com/markoblogo/TONFELD/releases/latest) — Controls TONFELD through the versioned, token-protected cast API and checks the shared contract in CI. Current release: `v0.9.0`.
 - [AGENTS.md_generator](https://agentsmd.abvx.xyz/) — Keeps repository guidance and machine-readable context current. Current release: `v0.5.1`.
 - [abvx-agent-skills](https://abvx.xyz/work/abvx-agent-skills) — Uses shared, reviewable agent capabilities during maintenance. Current release: `v0.16.1`.
 

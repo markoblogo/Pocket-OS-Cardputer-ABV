@@ -13,6 +13,8 @@ Pre-release for **M5Stack Cardputer ADV**, 8 MB flash, without PSRAM.
   peripheral model. Framewright receives a silent, approximately 18-second demo.
 - Documentation distinguishes software, emulation, older device evidence and
   pending physical checks. Research donors remain optional future work.
+- Player documentation and CI now target TONFELD (formerly YTMamp); its existing
+  v1 protocol headers and configuration remain compatible.
 
 ## Assets and installation
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Keep the firmware client aligned with the vendored YTMamp cast contract."""
+"""Keep TONFELD's compatible v1 protocol aligned; legacy header names are stable."""
 
 import json
 from pathlib import Path
@@ -21,4 +21,4 @@ assert '"/api/cast/cmd"' in firmware
 for action in ("toggle", "next", "prev"):
     assert f'"{action}"' in firmware
 
-print("YTMamp cast contract test: ok")
+print("TONFELD cast contract test: ok (legacy v1 headers)")

@@ -35,7 +35,10 @@ assert "one direct upload" not in audit
 readme = read("README.md")
 assert "release candidate" in readme
 assert "MIT License" in readme
-assert "YTMamp setup guide" in readme
+assert "TONFELD setup guide" in readme
+assert "markoblogo/YTMamp" not in readme
+assert "repository: markoblogo/TONFELD" in read(".github/workflows/checks.yml")
+assert "X-YTMAMP-Token" in read("docs/TONFELD.md")
 
 docs_index = read("docs/README.md")
 assert "physical-device evidence\nbelongs in `HARDWARE_ACCEPTANCE.md`" in docs_index

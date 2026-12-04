@@ -14,6 +14,7 @@
 | `AUDIT_2026-12-04.md` | Scoped rc4 review | Findings, fixes and remaining evidence |
 | `EMULATOR.md` | Experimental, exercised | Real firmware, 3D viewer, controls and reproducible setup |
 | `FRAMEWRIGHT.md` | Capture contract | Whole-device recordings, receipts and editing handoff |
+| `TONFELD.md` | Current | Optional LAN player controls; old YTMamp links redirect here |
 | `DEMO_PLAN.md` | Physical filming plan | Actual-device demo after the relevant smoke checks |
 | `ARCHITECTURE_DECISIONS.md` | Mixed history/current | Accepted decisions and hardware-gated proposals |
 | Other architecture documents | Reference or proposal | Read their status statement before implementation |
