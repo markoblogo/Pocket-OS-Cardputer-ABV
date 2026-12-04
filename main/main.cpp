@@ -42,6 +42,7 @@
 #include "games_app.h"
 #include "gnss_service.h"
 #include "journey_service.h"
+#include "reader_catalog.h"
 #include "lib/adafruit_tca8418/Adafruit_TCA8418.h"
 #include "transfer_security.h"
 
@@ -55,6 +56,7 @@ constexpr const char* MOUNT_POINT = "/sdcard";
 constexpr const char* MUSIC_DIR = "/sdcard/music";
 constexpr const char* MUSIC_INDEX_FILE = "/sdcard/music/INDEX.TXT";
 constexpr const char* BOOKS_DIR = "/sdcard/books";
+constexpr const char* BOOKS_INDEX_FILE = "/sdcard/books/BOOKS.IDX";
 constexpr const char* NOTES_DIR = "/sdcard/notes";
 constexpr const char* ACTIVITIES_DIR = "/sdcard/activities";
 constexpr const char* ACTIVITIES_INDEX_FILE = "/sdcard/activities/INDEX.TXT";
@@ -259,6 +261,9 @@ std::vector<std::string> tracks;
 std::map<std::string, std::string> music_titles;
 std::map<std::string, std::string> music_physical_names;
 std::vector<std::string> books;
+std::map<std::string, std::string> book_labels;
+int book_marquee_selected = -1;
+uint32_t book_marquee_started_ms = 0;
 std::vector<std::string> notes;
 std::vector<std::string> recordings;
 std::vector<std::string> inbox_entries;
@@ -1429,11 +1434,41 @@ void scanBooks()
 {
     scanTextDir(BOOKS_DIR, "0:/books", &books);
     std::sort(books.begin(), books.end());
+    book_labels.clear();
+    FILE* index = fopen(BOOKS_INDEX_FILE, "rb");
+    if (index) {
+        char line[1024];
+        while (fgets(line, sizeof(line), index)) {
+            const size_t length = std::strlen(line);
+            if (length && line[length - 1] != '\n' && !feof(index)) {
+                int ch;
+                while ((ch = fgetc(index)) != '\n' && ch != EOF) {}
+                continue;
+            }
+            reader_catalog::Entry entry;
+            if (reader_catalog::parseIndexLine(line, &entry)) {
+                book_labels[entry.filename] = entry.label;
+                if (book_labels.size() >= MAX_LIST_ENTRIES) break;
+            }
+        }
+        fclose(index);
+    }
+    book_marquee_selected = -1;
     if (selected_book >= static_cast<int>(books.size())) selected_book = std::max(0, static_cast<int>(books.size()) - 1);
     if (!last_reader_book.empty()) {
         auto it = std::find(books.begin(), books.end(), last_reader_book);
         if (it != books.end()) selected_book = static_cast<int>(std::distance(books.begin(), it));
     }
+}
+
+std::string bookDisplayName(const std::string& name)
+{
+    const auto it = book_labels.find(reader_catalog::filenameKey(name));
+    if (it != book_labels.end() && !it->second.empty()) return it->second;
+    std::string fallback = name;
+    if (hasTextExt(fallback)) fallback.resize(fallback.size() - 4);
+    const std::string readable = reader_catalog::asciiLabel(fallback);
+    return readable.empty() ? name : readable;
 }
 
 std::string selectedBookPath()
@@ -5269,6 +5304,10 @@ void drawRecorderPlaying()
 
 void drawReaderList()
 {
+    if (book_marquee_selected != selected_book) {
+        book_marquee_selected = selected_book;
+        book_marquee_started_ms = M5.millis();
+    }
     canvas.fillScreen(uiBg());
     drawCyberAccent();
     canvas.setTextSize(2);
@@ -5296,8 +5335,8 @@ void drawReaderList()
         for (int i = start; i < end; ++i) {
             canvas.setCursor(8, 34 + (i - start) * 21);
             canvas.setTextColor(i == selected_book ? uiBg() : uiFg(), i == selected_book ? uiFg() : uiBg());
-            std::string label = books[i];
-            if (i == selected_book) label = marqueeText(label, 12);
+            std::string label = bookDisplayName(books[i]);
+            if (i == selected_book) label = reader_catalog::marquee(label, 12, M5.millis() - book_marquee_started_ms);
             const bool bookmarked = reader_bookmarks.count(books[i]) || reader_stream_bookmarks.count(books[i]);
             canvas.printf("%c%c%.12s", i == selected_book ? '>' : ' ', bookmarked ? '*' : ' ', label.c_str());
         }
@@ -7713,6 +7752,14 @@ void updatePower()
         (battery_charge_likely && now - last_charge_frame_ms >= 500)) {
         last_charge_frame_ms = now;
         dirty = true;
+    }
+    if (reader_catalog::keepAwake(screen == Screen::ReaderSpeed, speed_paused)) {
+        last_input_ms = now;
+        if (display_off || display_dim) {
+            setBrightnessNormal();
+            dirty = true;
+        }
+        return;
     }
     uint32_t idle = now - last_input_ms;
     uint32_t play_dim = 10000;

@@ -724,7 +724,7 @@ def write_book_index(directory, stored, title, source_format, author):
     if path.exists():
         entries = [line for line in path.read_text(encoding="utf-8", errors="replace").splitlines()
                    if line and not line.upper().startswith(stored.upper() + "|")]
-    clean_author = " ".join(author.replace("|", " ").split())[:160]
+    clean_author = ascii_index_title(author) if author and author.strip() else ""
     index_title = ascii_index_title(title)
     entries.append(f"{stored}|{index_title}|{source_format}|{clean_author}")
     temporary = directory / "BOOKS.NEW"

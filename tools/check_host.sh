@@ -4,6 +4,8 @@ cd "$(dirname "$0")/.."
 for test in tests/*_test.py; do python3 "$test"; done
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+c++ -std=c++17 -Wall -Wextra -Werror -I main tests/reader_catalog_test.cpp -o "$work/reader_catalog"
+"$work/reader_catalog"
 for test in persistence inbox_recovery; do
   c++ -std=c++17 -Wall -Wextra -Werror -I main "tests/${test}_test.cpp" main/persistence.cpp -o "$work/$test"
   "$work/$test"
