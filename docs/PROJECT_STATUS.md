@@ -1,27 +1,40 @@
-# Project status: 0.3.0-rc3
+# Project status: 0.3.0-rc4
 
-This candidate brings the previous Games extraction onto the current main branch,
-including rc2's dependency, Transfer-security, packaging and YTMamp changes.
+Reader now displays indexed titles/authors, transliterates Cyrillic metadata,
+scrolls the selected long row and keeps the display awake during active speed
+reading. Pausing/exiting restores the normal power policy. File names and
+bookmarks retain their existing identities. Device verification of this Reader
+update is still pending; earlier owner reports are recorded in
+[HARDWARE_ACCEPTANCE.md](HARDWARE_ACCEPTANCE.md).
 
-Current apps: Music, Reader, internal Voice, Notes, Inbox, Time, Routines, Files,
-Transfer, Games and optional YTMamp control. The Games rules are isolated from
-rendering: portrait Tetris, sequence-aware Klondike and colour DOOM LITE. The
-original Doom engine is not included.
+The experimental Mac arm64 emulator runs the actual firmware through Launcher,
+Reader and Games with real SPI display pixels and TCA8418 input. The 3D ADV uses
+M5Stack's official geometry, photo-matched markings and 56 independent keycaps.
+Go is a GPIO input; Reset targets only the virtual board. Whole-device capture
+produces video plus a firmware/model/input receipt for Framewright. Setup and
+limits: [EMULATOR.md](EMULATOR.md), [FRAMEWRIGHT.md](FRAMEWRIGHT.md).
 
-Host behavior checks, renderer bounds and firmware compilation are required
-before publication. CI uses ESP-IDF 5.4.4 and enforces the 1.75 MiB app budget.
-The release remains a pre-release: software checks do not close device gates.
+The original Espressif and unpatched Velxio probes remain historical evidence in
+[the archive](archive/EMULATOR_PROBE_2026-12-04.md). They no longer describe the
+patched emulator. A synthetic empty Voice filesystem is created only inside a
+new virtual flash image; physical flash and user recordings are never read.
 
-GPS work is paused by the owner. Direct UART diagnostics on the tested CAP
-produced zero bytes at six speeds while its I2C expander acknowledged. Journey
-is experimental; no outdoor fix or sports-tracking accuracy is claimed.
+Current apps remain Music, Reader, internal Voice, Notes, Inbox, Time, Routines,
+Files, Transfer, Games and optional YTMamp control. DOOM LITE is the integrated
+original raycaster, not the original Doom engine. Media stays local; AI services
+are optional host tools. [Roadmap](ROADMAP.md).
 
-Prior device observations and new candidate acceptance are recorded only in
-HARDWARE_ACCEPTANCE.md. Voice export/ASR quality, interrupted-write recovery,
-endurance and the new Games hardware paths still need their stated checks.
-M5Burner catalog/stable publication remains separate from this GitHub candidate.
+GPS remains paused after zero UART bytes on the tested CAP despite an I2C
+expander response. No outdoor fix or sports accuracy is claimed. PyBot and
+ESP32-AI remain research donors after Reader device verification; neither is an
+adopted on-device AI runtime. See [PyBot](PYBOT_DONOR.md) and
+[ESP32-AI](ESP32_AI_DONOR.md).
 
-Next: device smoke checks for rc3 and an honest Music/Reader/Games demo, following
-DEMO_PLAN.md. GPS need not appear in a demo of the working media and Games paths.
+Host checks, firmware compilation, emulator behaviour, owner observations and
+public CI/assets are separate evidence. rc4 remains a **pre-release**. Voice
+Wi-Fi/ASR quality, power-cut recovery, endurance and the new Reader paths still
+need their physical checks. M5Burner/stable publication is a separate gate.
 
-See AUDIT_2026-10-22.md, GAMES.md, DATA_SAFETY.md and INSTALL.md for details.
+The next small steps are Reader device acceptance and the real-device media
+filming plan. Emulator footage is labelled as emulation; it cannot prove SD,
+GNSS, speaker quality, charging or electrical behaviour.

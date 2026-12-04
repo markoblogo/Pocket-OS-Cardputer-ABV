@@ -1,4 +1,4 @@
-# Install 0.3.0-rc3 (Cardputer ADV only)
+# Install 0.3.0-rc4 (Cardputer ADV only)
 
 This is a release candidate: host checks and ESP-IDF build are not a hardware
 acceptance certificate. Do not flash an original Cardputer with this ADV build.
@@ -51,7 +51,7 @@ when installing over existing user data. The partition table keeps the existing
 
 Press BtnRst once without holding BtnG0 after flashing if the screen stays blank:
 USB flashing can leave a manually entered download mode active. Confirm About
-shows 0.3.0-rc3 and follow SMOKE_TEST.md. A truly blank Voice
+shows 0.3.0-rc4 and follow SMOKE_TEST.md. A truly blank Voice
 partition initializes automatically. A damaged non-empty one stays unformatted.
 
 ## First use

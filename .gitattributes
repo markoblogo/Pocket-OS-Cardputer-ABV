@@ -1,0 +1,3 @@
+# Preserve upstream license bytes and unified-diff blank context lines.
+tools/emulator/fonts/LICENSE_DEJAVU -whitespace
+tools/emulator/patches/*.patch -whitespace

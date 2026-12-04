@@ -10,3 +10,19 @@
 The root MIT license applies only to project-owned code. It does not replace or
 relicense bundled third-party components. See `DEPENDENCIES.md` for versions and
 source locations. M5Burner stable publication still requires the hardware gate.
+
+## Optional emulator
+
+- M5Stack ADV CAD, commit `99e69e112c7a01adad03a2b63edadb4ef439b10d`: MIT;
+  the asset kit retains `M5STACK-LICENSE.txt`.
+- Three.js 0.181.2: MIT; its LICENSE accompanies the browser files.
+- DejaVu Sans Bold: Bitstream Vera/DejaVu/Arev terms in
+  `tools/emulator/fonts/LICENSE_DEJAVU`, copied into the asset kit.
+- QEMU source modifications and `tools/emulator/cardputer_host.h` are
+  GPL-2.0-or-later, not covered by the project's general MIT notice. The full
+  engine/ROM are acquired and built separately; the public asset kit excludes
+  those executables and original owner photographs.
+
+Third-party product marks identify the device being emulated. They do not imply
+M5Stack endorsement. Module-label artwork is a device-reference crop, not a new
+Pocket OS identity.

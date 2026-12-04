@@ -1,6 +1,9 @@
-# Hardware acceptance: 0.3.0-rc3
+# Hardware acceptance: current candidate and history
 
 Status: **OPEN**. Host tests and compilation do not close this gate.
+
+rc4 Reader/emulator work has not been flashed or accepted on the physical ADV
+in this block. Emulator tests do not close any hardware gate below.
 
 Use a backed-up M5Stack Cardputer ADV and disposable or fully backed-up storage.
 Record the firmware commit, board revision, GNSS module, SD card, test date and
@@ -25,6 +28,22 @@ link them here. Record failures as failures; do not convert partial evidence int
 Stable `v0.3.0` and M5Burner publication require their release gates. A demo of
 checked Music/Reader/Games paths can be filmed while experimental GPS is paused;
 it must identify the candidate and avoid claims about untested features.
+
+## 2026-10-22: rc3 installation and owner observations
+
+- Published v0.3.0-rc3 firmware, commit
+  `017ebcf3d985e2450a30a185e73f5e10055f3d27`, was flashed to the connected
+  Cardputer ADV after a full 8 MB backup. Esptool verified the written image.
+  No Voice/NVS erase or SD mutation was part of this update.
+- Owner subsequently reported that the device works and the games are much
+  better, then explicitly confirmed Music, books and normal return from Games
+  to Launcher. This is owner-reported physical-device evidence, not a host render.
+- No per-rule game session, bookmark/Unicode check, endurance run, Voice export
+  or power-interruption test was recorded in this report. The detailed gates
+  above remain open; these observations support filming the reported paths,
+  not stable promotion or acceptance of every sub-check.
+- GPS remains paused. The installed Mac Companion was not accepted by these
+  device observations; its recording/transfer checks are separate.
 
 ## Earlier development build observations (not rc3 acceptance)
 

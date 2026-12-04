@@ -36,3 +36,18 @@ Local M5GFX 0.2.28 corrections: extended named colors are encoded as RGB565;
 CST226 touch reports are clamped to caller capacity and successful coordinate
 reads send the controller synchronization acknowledgement. These paths are not
 used by Cardputer ADV, but remain safe for consumers of the vendored library.
+
+## Optional host emulator (rc4)
+
+| Dependency | Pinned source | Boundary |
+| --- | --- | --- |
+| Velxio QEMU | 985803692859cf8f08a48e4f13bbf95e8a6e6798 | Separate source download/build; repository GPL patches and host models; engine/ROM not in asset ZIP |
+| M5Stack ADV geometry | M5_Hardware 99e69e112c7a01adad03a2b63edadb4ef439b10d | MIT; assembled CAD only, local Tab production-face correction |
+| Three.js | 0.181.2 | MIT, hash-pinned browser files downloaded by prepare_assets.py |
+| DejaVu Sans Bold | Matplotlib v3.10.0 font distribution | Font-specific license in tools/emulator/fonts; no Matplotlib dependency |
+| Blender | 4.5.15 LTS exercised | Optional local asset generation, not firmware or a bundled executable |
+
+Firmware dependencies above are unchanged by this host feature. Original owner
+photographs and EXIF are excluded. The optional module texture contains only a
+rectified crop of the printed mass-produced label. Rendering/capture receipts
+identify geometry and firmware hashes; see EMULATOR.md and FRAMEWRIGHT.md.

@@ -38,6 +38,13 @@ test procedure rather than serving as a second evidence ledger.
 1. `READ` opens small and large TXT books.
 2. Line/page navigation works.
 3. Speed mode opens with `1`.
+   On an SD with BOOKS.IDX, check title and author for English/French and
+   Cyrillic metadata, selected long text scrolls from its beginning, other rows
+   stay still, and the chosen book/bookmark still opens. With a missing or bad
+   index, the filename remains usable.
+   Start speed reading with OK and wait longer than the configured screen
+   timeout: the display stays on and words advance. Pause with OK and verify
+   normal timeout resumes; repeat after reaching end or leaving speed reading.
 4. `WRITE` creates, wraps, saves, reopens, edits, and deletes LAT notes.
 5. Cyrillic notes open view-only.
 6. `VOICE` records about 20 seconds, saves, plays, and deletes.

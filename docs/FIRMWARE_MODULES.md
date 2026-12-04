@@ -11,6 +11,7 @@ Do not introduce another runtime or rewrite working applications as part of a mo
 | main/main.cpp | Hardware setup, shared canvas/theme, keyboard, Launcher, audio/storage/network coordination, remaining application screens |
 | main/games_app.h and main/games_app.cpp | Games menu, Tetris, Klondike and DOOM LITE state, rules, input handling, timed updates and rendering |
 | main/games_core.h and main/games_core.cpp | Display-independent Tetris, Klondike and Doom rules, collision and state; host-tested |
+| main/reader_catalog.h | Reader index parsing, ASCII display labels, selected-row scrolling and speed-reading wake policy |
 | main/gnss_service.h and main/gnss_service.cpp | GNSS UART reception and NMEA/fix state |
 | main/journey_service.h and main/journey_service.cpp | Journey CSV lifecycle, distance and elapsed time |
 | main/persistence.h and main/persistence.cpp | Internal event-log and recovery helpers |
@@ -42,3 +43,10 @@ Build with ESP-IDF 5.4.2 after moving module boundaries. On hardware, exercise
 Launcher -> Games -> each game -> Games -> Launcher, reopen Games, switch theme,
 and check that Music/Journey still behave as before. Compilation alone does not
 establish keyboard or screen acceptance.
+
+## Host emulator boundary
+
+`tools/emulator/` owns the patched-QEMU bridge, 3D model preparation, capture
+and local-only controls. It does not add firmware screens or a second app
+runtime. Geometry/animation is presentation; all displayed app pixels come from
+the real firmware SPI traffic. See [EMULATOR.md](EMULATOR.md).

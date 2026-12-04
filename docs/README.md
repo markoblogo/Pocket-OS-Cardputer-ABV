@@ -11,8 +11,10 @@
 | `ROADMAP.md` | Current direction | Work after the release candidate |
 | `GAMES.md` | Current | Rules, controls, orientation and Games checks |
 | `FIRMWARE_MODULES.md` | Current | Ownership of rules, rendering and hardware |
-| `AUDIT_2026-10-22.md` | Scoped rc3 review | Findings, fixes and remaining evidence |
-| `DEMO_PLAN.md` | Planned | Actual-device demo after the relevant smoke checks |
+| `AUDIT_2026-12-04.md` | Scoped rc4 review | Findings, fixes and remaining evidence |
+| `EMULATOR.md` | Experimental, exercised | Real firmware, 3D viewer, controls and reproducible setup |
+| `FRAMEWRIGHT.md` | Capture contract | Whole-device recordings, receipts and editing handoff |
+| `DEMO_PLAN.md` | Physical filming plan | Actual-device demo after the relevant smoke checks |
 | `ARCHITECTURE_DECISIONS.md` | Mixed history/current | Accepted decisions and hardware-gated proposals |
 | Other architecture documents | Reference or proposal | Read their status statement before implementation |
 
@@ -20,3 +22,6 @@ Published release status belongs in `PROJECT_STATUS.md`; physical-device evidenc
 belongs in `HARDWARE_ACCEPTANCE.md`. `SMOKE_TEST.md` defines the procedure and
 links to the acceptance record. A proposal or simulator result does not establish
 physical Cardputer behavior.
+
+Dated release reviews and `archive/` are historical evidence, not the current
+feature matrix. Research-donor documents are proposals, not adopted runtimes.

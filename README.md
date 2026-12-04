@@ -12,11 +12,11 @@ Built for the **M5Stack Cardputer ADV**, its 240x135 display and 8 MB flash,
 without PSRAM. Media stays on your SD; the Mac Companion prepares files and
 exports internal recordings. Everyday use works without an AI service.
 
-[Download rc3](https://github.com/markoblogo/Pocket-OS-Cardputer-ABV/releases/tag/v0.3.0-rc3) ·
+[Download rc4](https://github.com/markoblogo/Pocket-OS-Cardputer-ABV/releases/tag/v0.3.0-rc4) ·
 [Install / upgrade](docs/INSTALL.md) · [Mac Companion](docs/COMPANION_DESKTOP.md) ·
 [Games controls](docs/GAMES.md)
 
-> **0.3.0-rc3 is a release candidate.** Software checks and hardware observations
+> **0.3.0-rc4 is a release candidate.** Software checks and hardware observations
 > are tracked separately. GPS development is paused: the tested CAP responds on
 > I2C but supplies no GNSS UART data. Music, Reader and Games do not require GPS.
 
@@ -25,7 +25,7 @@ exports internal recordings. Everyday use works without an AI service.
 | App | What it does |
 | --- | --- |
 | Music | MP3 playback, shuffle, volume, readable titles and library navigation |
-| Reader | TXT reading, speed reading and bookmarks; Companion converts EPUB/FB2/HTML |
+| Reader | TXT reading, speed reading and bookmarks; Companion converts EPUB/FB2/HTML. Shows indexed titles/authors, scrolls the selected long title and keeps the screen on during active speed reading |
 | Voice | Short internal recordings and size/SHA-256-verified Wi-Fi export |
 | Games | Portrait Tetris, draw-one Klondike with sequence moves, colour DOOM LITE |
 | Notes / Inbox | Keyboard capture, local history and recovery-aware persistence |
@@ -90,6 +90,25 @@ are preserved; the installer accepts a different destination.
 Open Transfer on Cardputer and join the Wi-Fi network using the displayed
 password. Bluetooth file transfer is not implemented. [Companion instructions](docs/COMPANION_DESKTOP.md).
 
+## A live Cardputer on your Mac
+
+The optional **3D emulator** runs the actual ADV firmware in a locally patched
+QEMU. Its display receives the firmware's SPI pixels; clickable keys feed the
+TCA8418 keyboard model. The official M5Stack enclosure, labelled keys and Go/Reset
+form one controllable device, with whole-device video capture for Framewright.
+
+[Emulator setup and controls](docs/EMULATOR.md) ·
+[Framewright capture contract](docs/FRAMEWRIGHT.md)
+
+![Cardputer ADV running real firmware in the experimental Mac emulator](docs/media/emulator-adv.png)
+
+Emulated firmware display and reconstructed ADV presentation; not a device photograph.
+
+This is an experimental Mac arm64 tool, not a substitute for hardware acceptance.
+SD, Wi-Fi/GNSS, accurate battery behaviour and firmware audio are not qualified.
+The Mac audio-output indicator and headphone-cable visual do not create an audio
+stream. QEMU/ROM and model weights are not bundled in the source kit.
+
 ## Your files
 
 - MP3 duplicates are identified by content; titles have readable ASCII fallbacks.
@@ -111,7 +130,7 @@ release. [Voice to text](docs/VOICE_TO_TEXT.md).
 ## Project and contributions
 
 [Status](docs/PROJECT_STATUS.md) · [Roadmap](docs/ROADMAP.md) ·
-[Release audit](docs/AUDIT_2026-10-22.md) · [Hardware evidence](docs/HARDWARE_ACCEPTANCE.md) ·
+[Release audit](docs/AUDIT_2026-12-04.md) · [Hardware evidence](docs/HARDWARE_ACCEPTANCE.md) ·
 [Changelog](CHANGELOG.md) · [Module boundaries](docs/FIRMWARE_MODULES.md) ·
 [Contributing](CONTRIBUTING.md) · [Documentation index](docs/README.md)
 

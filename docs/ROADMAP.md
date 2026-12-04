@@ -1,10 +1,11 @@
 # Roadmap
 
-## Current: rc3 and a useful demo
+## Current: rc4, Reader acceptance and a useful demo
 
-Ship tested Games rules, readable layouts and a reproducible pre-release. Verify
-portrait transitions and keyboard repeat on Cardputer. Record Music, Reader and
-Games on the physical device; label any software illustrations accurately.
+Verify indexed Reader titles, selected-row scrolling and screen wake during
+active speed reading on the ADV. Use the live 3D emulator for repeatable UI
+checks and Framewright demonstrations, while keeping physical media, power,
+audio and GNSS gates separate. Record the working device paths when available.
 
 ## Reliability
 
@@ -33,3 +34,10 @@ Prepared-first Browser, more Reader/Notes polish, optional host routing and fina
 artwork. A real no-PSRAM ADV Doom donor exists, but its larger app partition,
 engine/WAD licenses and memory lifecycle need separate qualification. It is not
 a drop-in replacement for the integrated DOOM LITE game or the Voice layout.
+
+## Emulator qualification
+
+Keep input delivery acknowledged and working files on the internal temporary
+disk. Extend one peripheral at a time: synthetic SD, then verified audio output
+are proposed next slices. A cable indicator is not an implemented I2S stream.
+Do not replace physical acceptance with simulator results.

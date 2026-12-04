@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+No changes yet.
+
+## 0.3.0-rc4 - 2026-12-04
+
+- Reader uses BOOKS.IDX titles and authors with ASCII/transliterated display,
+  scrolling the selected long title while preserving file names and bookmarks.
+- Keep the display awake during active speed reading; normal timeout resumes on pause or exit.
+- Write transliterated author names to new Companion book indexes.
+
+- Add the experimental Mac arm64 live firmware emulator: corrected S3 SPI
+  completion registers, SPI3/DMA display and the ADV keyboard controllers.
+- Add official-geometry 3D ADV presentation, labelled/clickable keys, Go/virtual
+  Reset, orientation presets and receipt-backed whole-device video capture.
+- Separate the Mac output-route/cable indicator from unimplemented firmware audio.
+- Refresh current documentation, archive the superseded negative emulator probe,
+  retain physical acceptance boundaries and package the optional emulator assets.
+
 ## 0.3.0-rc3 - 2026-10-22
 
 - Move Games out of main.cpp; isolate display-independent rules and host rendering checks.
