@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Pocket OS — Cardputer emulator</title>
+<style>
+:root{color-scheme:dark;font:14px ui-monospace,SFMono-Regular,Menlo,monospace;background:#101314;color:#eef3ed}*{box-sizing:border-box}body{max-width:1080px;margin:32px auto;padding:0 20px}header{display:flex;justify-content:space-between;gap:12px;margin-bottom:18px}h1{font:inherit;margin:0;color:#b9ed91}small{color:#c1cac3}.screen{background:#000;border:2px solid #6f7a72;padding:16px;box-shadow:6px 6px 0 #000}canvas{display:block;width:100%;height:auto;image-rendering:pixelated;background:#000}.controls{display:flex;gap:8px;flex-wrap:wrap;margin:20px 0}button{font:inherit;min-height:40px;padding:8px 16px;color:#eff8eb;background:#242d27;border:1px solid #8a9b8c;cursor:pointer}button:hover,button:focus-visible{background:#3a4b39;outline:2px solid #b9ed91}button:active{background:#556e42}p{line-height:1.6;color:#c1cac3}#status{color:#b9ed91;min-height:22px}.keys{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:4px}.keys button{font-size:11px;padding:4px;min-height:32px}details{margin-top:16px}summary{cursor:pointer}
+</style>
+<header><h1>[ABVx] CARDPUTER / POCKET OS</h1><small>LOCAL EMULATOR · 240 × 135 · NO AUDIO</small></header>
+<div class="screen"><canvas id="screen" width="240" height="135" aria-label="Реальный экран эмулируемой прошивки"></canvas></div>
+<div class="controls"><button data-key="go">Go</button><button data-key="up">↑</button><button data-key="down">↓</button><button data-key="left">←</button><button data-key="right">→</button><button data-key="enter">Enter</button><button data-key="back">Back</button></div>
+<div id="status" role="status">Ожидание прошивки…</div>
+<details><summary>Клавиатура</summary><div class="keys" id="keys"></div></details>
+<p>Стрелки и Enter работают с клавиатуры Mac. Home — Go, Escape — Back.<br>Экран получен из обмена прошивки с дисплеем. Звук и SD пока не эмулируются.</p>
+<script>
+const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d');
+async function state(){const r=await fetch('/state',{cache:'no-store'});if(!r.ok)throw Error('Эмулятор не готов');return r.json()}
+async function press(key){const r=await fetch('/input',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key})});if(!r.ok)throw Error('Кнопка не отправлена');return r.json()}
+window.PocketEmulator={canvas,state,press};
+const rows=[['esc','1','2','3','4','5','6','7','8','9','0','-','=','del'],['tab','q','w','e','r','t','y','u','i','o','p','[',']','\\'],['fn','shift','a','s','d','f','g','h','j','k','l',';',"'",'enter'],['ctrl','opt','alt','z','x','c','v','b','n','m',',','.','/','space']];
+for(const key of rows.flat()){const b=document.createElement('button');b.textContent=key;b.dataset.key=key;document.querySelector('#keys').appendChild(b)}
+document.addEventListener('click',e=>{const key=e.target.dataset.key;if(key)press(key).catch(e=>document.querySelector('#status').textContent=e.message)});
+const map={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',Enter:'enter',Escape:'back',Home:'go',Backspace:'del',' ':'space'};
+document.addEventListener('keydown',e=>{if(e.metaKey||e.ctrlKey||e.altKey||e.repeat)return;const key=map[e.key]||(e.key.length===1?e.key.toLowerCase():null);if(key){e.preventDefault();press(key).catch(()=>{})}});
+async function refresh(){try{const r=await fetch('/frame.png',{cache:'no-store'});if(r.ok){const image=await createImageBitmap(await r.blob());ctx.drawImage(image,0,0);image.close();const s=await state();document.querySelector('#status').textContent=`LIVE / frames ${s.frames} / input events ${s.key_events}`}}catch(e){document.querySelector('#status').textContent='Эмулятор недоступен'}setTimeout(refresh,100)}refresh();
+</script></html>

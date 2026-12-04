@@ -1,0 +1,12 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Pocket OS — Cardputer ADV 3D</title>
+<style>
+:root{color-scheme:dark;font:13px ui-monospace,SFMono-Regular,Menlo,monospace;background:#101314;color:#eef3ed}*{box-sizing:border-box}body{max-width:1180px;margin:22px auto;padding:0 16px}header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}h1{font:inherit;margin:0;color:#b9ed91}small{color:#bdc9c1}canvas{display:block;width:min(100%,calc((100vh - 190px)*1.6));height:auto;margin:auto;touch-action:none;border-radius:8px}.controls{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0}button,a{font:inherit;min-height:36px;padding:8px 13px;color:#eff8eb;background:#242d27;border:1px solid #718376;text-decoration:none;cursor:pointer}button:hover,button:focus-visible,a:hover{background:#3a4b39;outline:2px solid #b9ed91}button:disabled{opacity:.5;cursor:wait}#status{min-height:20px;color:#b9ed91}p{line-height:1.55;color:#bbc8c0;margin:8px 0}#error{color:#ffb798;white-space:pre-wrap}
+</style>
+<header><h1>[ABVx] POCKET OS / CARDPUTER ADV</h1><small>3D · LIVE FIRMWARE · NO AUDIO</small></header>
+<canvas id="device" width="1600" height="1000" aria-label="3D Cardputer ADV с живым экраном и клавиатурой"></canvas>
+<div class="controls"><button id="front">Сверху</button><button id="angle">Ракурс 3D</button><button id="portrait">Повернуть 90°</button><button data-key="go">Go</button><button data-key="reset">Reset</button><button data-key="up">↑</button><button data-key="down">↓</button><button data-key="left">←</button><button data-key="right">→</button><button data-key="enter">Enter</button><button data-key="back">Back</button><button id="demo">Демо Games · 18с</button><button id="record">Записать 12 секунд</button><a href="/screen">Только экран</a></div>
+<div id="status" role="status">Загрузка модели…</div><div id="error" role="alert"></div>
+<p>Клик по чёрной клавише — нажатие. Перетаскивание — поворот; колесо — масштаб.<br>Клавиатура Mac: стрелки, Enter, Escape = Back, Home = Go. Подсветка следует событиям эмулятора.</p>
+<script type="importmap">{"imports":{"three":"/vendor/three/build/three.module.js","three/addons/":"/vendor/three/examples/jsm/"}}</script>
+<script type="module" src="/device.js"></script></html>

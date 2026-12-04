@@ -1,0 +1,152 @@
+--- a/hw/ssi/esp32s3_gpspi.c
++++ b/hw/ssi/esp32s3_gpspi.c
+@@ -23,6 +23,7 @@
+ #include "hw/irq.h"
+ #include "hw/qdev-properties.h"
+ #include "hw/ssi/ssi.h"
++#include "hw/dma/esp_gdma.h"
+ 
+ #define TYPE_ESP32S3_GPSPI "ssi.esp32s3.gpspi"
+ #define ESP32S3_GPSPI(obj) OBJECT_CHECK(Esp32s3GpspiState, (obj), TYPE_ESP32S3_GPSPI)
+@@ -60,6 +61,8 @@
+     qemu_irq irq;
+     qemu_irq cs_gpio[ESP32S3_GPSPI_CS_COUNT];
+     SSIBus *spi;
++    ESPGdmaState *gdma;
++    uint32_t bus_id;
+ 
+     uint32_t addr_reg;
+     uint32_t ctrl_reg;
+@@ -87,7 +90,7 @@
+         BusState *b = BUS(s->spi);
+         BusChild *ch = b ? QTAILQ_FIRST(&b->children) : NULL;
+         if (ch && object_dynamic_cast(OBJECT(ch->child), "picsimlab_spi")) {
+-            picsimlab_spi_event_batch(0, (const uint8_t *) buf, tx_bytes);
++            picsimlab_spi_event_batch(s->bus_id, (const uint8_t *) buf, tx_bytes);
+             if (rx_bytes >= 1) {
+                 ((uint8_t *) buf)[0] = 0xFF;   /* dummy MISO, ignored by displays */
+             }
+@@ -131,15 +134,31 @@
+     if (nbytes <= 0) {
+         return;
+     }
+-    if (nbytes > ESP32S3_GPSPI_BUF_WORDS * 4) {
+-        nbytes = ESP32S3_GPSPI_BUF_WORDS * 4;
+-    }
++    bool dma_tx = s->gdma && (s->dma_conf_reg & (1U << 28));
++    bool dma_rx = s->gdma && (s->dma_conf_reg & (1U << 27));
++    if (!dma_tx && !dma_rx) nbytes = MIN(nbytes, ESP32S3_GPSPI_BUF_WORDS * 4);
+ 
+     bool has_mosi = FIELD_EX32(s->user_reg, S3SPI_USER, USR_MOSI);
+     bool has_miso = FIELD_EX32(s->user_reg, S3SPI_USER, USR_MISO);
+ 
+-    uint8_t buf[ESP32S3_GPSPI_BUF_WORDS * 4];
+-    memcpy(buf, s->data_reg, nbytes);
++    g_autofree uint8_t *buf = g_malloc0(nbytes);
++    memcpy(buf, s->data_reg, MIN(nbytes, sizeof(s->data_reg)));
++    uint32_t tx_chan = 0, rx_chan = 0;
++    bool tx_found = false, rx_found = false;
++    if (s->gdma) {
++        const ESPGdmaClass *gc = ESP_GDMA_GET_CLASS(s->gdma);
++        for (uint32_t c = 0; c < gc->m_channel_count; c++) {
++            if ((s->gdma->ch_conf[ESP_GDMA_OUT_IDX][c].peripheral & 63) == s->bus_id &&
++                (s->gdma->ch_conf[ESP_GDMA_OUT_IDX][c].link & R_GDMA_OUT_LINK_START_MASK)) {
++                tx_chan = c; tx_found = true;
++            }
++            if ((s->gdma->ch_conf[ESP_GDMA_IN_IDX][c].peripheral & 63) == s->bus_id &&
++                (s->gdma->ch_conf[ESP_GDMA_IN_IDX][c].link & R_GDMA_IN_LINK_START_MASK)) {
++                rx_chan = c; rx_found = true;
++            }
++        }
++    }
++    if (dma_tx && tx_found) esp_gdma_read_channel(s->gdma, tx_chan, buf, nbytes);
+ 
+     esp32s3_gpspi_cs_set(s, 0);
+     esp32s3_gpspi_txrx_buffer(s, buf,
+@@ -148,7 +167,8 @@
+     esp32s3_gpspi_cs_set(s, 1);
+ 
+     if (has_miso) {
+-        memcpy(s->data_reg, buf, nbytes);
++        if (dma_rx && rx_found) esp_gdma_write_channel(s->gdma, rx_chan, buf, nbytes);
++        else memcpy(s->data_reg, buf, MIN(nbytes, sizeof(s->data_reg)));
+     }
+ 
+     /* IDF 5.x polls TRANS_DONE (bit 12), not CMD.USR. Keep RAW latched
+@@ -233,10 +253,17 @@
+     qdev_init_gpio_out_named(dev, &s->cs_gpio[0], SSI_GPIO_CS, ESP32S3_GPSPI_CS_COUNT);
+ }
+ 
++static const Property esp32s3_gpspi_properties[] = {
++    DEFINE_PROP_UINT32("bus-id", Esp32s3GpspiState, bus_id, 0),
++    DEFINE_PROP_LINK("gdma", Esp32s3GpspiState, gdma, TYPE_ESP_GDMA, ESPGdmaState *),
++    DEFINE_PROP_END_OF_LIST(),
++};
++
+ static void esp32s3_gpspi_class_init(ObjectClass *klass, void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+     dc->realize = esp32s3_gpspi_realize;
++    device_class_set_props(dc, esp32s3_gpspi_properties);
+ }
+ 
+ static const TypeInfo esp32s3_gpspi_info = {
+--- a/hw/xtensa/esp32s3.c
++++ b/hw/xtensa/esp32s3.c
+@@ -1253,10 +1253,16 @@
+      * The plain esp32s3 machine leaves it unimplemented; here we model it and
+      * attach the "picsimlab_spi" host shim so the worker's TFT decoder gets the
+      * MOSI byte stream (same mechanism as the ESP32 machine's spi[2]). */
+-    {
++    for (unsigned bus = 0; bus < 2; bus++) {
+         DeviceState *gpspi = qdev_new(TYPE_ESP32S3_GPSPI);
++        qdev_prop_set_uint32(gpspi, "bus-id", bus);
++        object_property_set_link(OBJECT(gpspi), "gdma", OBJECT(&ss->gdma), &error_fatal);
+         sysbus_realize_and_unref(SYS_BUS_DEVICE(gpspi), &error_fatal);
+-        sysbus_mmio_map_overlap(SYS_BUS_DEVICE(gpspi), 0, DR_REG_SPI2_BASE, 1);
++        sysbus_mmio_map_overlap(SYS_BUS_DEVICE(gpspi), 0,
++            bus ? DR_REG_SPI3_BASE : DR_REG_SPI2_BASE, 1);
++        sysbus_connect_irq(SYS_BUS_DEVICE(gpspi), 0,
++            qdev_get_gpio_in(DEVICE(&ss->intmatrix),
++                bus ? ETS_SPI3_INTR_SOURCE : ETS_SPI2_INTR_SOURCE));
+         SSIBus *gpspi_bus = (SSIBus *) qdev_get_child_bus(gpspi, "spi");
+         ssi_create_peripheral(gpspi_bus, "picsimlab_spi");
+     }
+@@ -1267,15 +1273,17 @@
+      * Attach the "picsimlab_i2c" host slave so the worker's I2C devices see
+      * every transaction -> picsimlab_i2c_event (parity with the ESP32 machine's
+      * i2c[0]). The plain esp32s3 machine leaves this base unimplemented. */
+-    {
++    for (unsigned port = 0; port < 2; port++) {
+         DeviceState *i2c = qdev_new(TYPE_ESP32_I2C);
+         Esp32_I2C(i2c)->model = I2C_MODEL_ESP32C3;
+         sysbus_realize_and_unref(SYS_BUS_DEVICE(i2c), &error_fatal);
+-        sysbus_mmio_map_overlap(SYS_BUS_DEVICE(i2c), 0, DR_REG_I2C_EXT_BASE, 1);
++        sysbus_mmio_map_overlap(SYS_BUS_DEVICE(i2c), 0,
++            port ? DR_REG_I2C1_EXT_BASE : DR_REG_I2C_EXT_BASE, 1);
+         I2CBus *i2c_bus = I2C_BUS(qdev_get_child_bus(i2c, "i2c"));
+         i2c_slave_create_simple(i2c_bus, "picsimlab_i2c", 0x00);
+         sysbus_connect_irq(SYS_BUS_DEVICE(i2c), 0,
+-            qdev_get_gpio_in(DEVICE(&ss->intmatrix), ETS_I2C_EXT0_INTR_SOURCE));
++            qdev_get_gpio_in(DEVICE(&ss->intmatrix),
++                port ? ETS_I2C_EXT1_INTR_SOURCE : ETS_I2C_EXT0_INTR_SOURCE));
+     }
+ 
+     /* LEDC (PWM @ 0x60019000) for analogWrite / ledcWrite / servo / tone. The
+--- a/system/main.c
++++ b/system/main.c
+@@ -42,8 +42,14 @@
+ 
+ int (*qemu_main)(void) = qemu_default_main;
+ 
++#include "cardputer_host.h"
++
+ int main(int argc, char **argv)
+ {
++    pocket_prepare();
+     qemu_init(argc, argv);
++    if (getenv("POCKET_SPI_SELFTEST")) { pocket_spi_selftest(); return 0; }
++    if (getenv("POCKET_INPUT_SELFTEST")) { pocket_input_selftest(); return 0; }
++    pocket_start();
+     return qemu_main();
+ }

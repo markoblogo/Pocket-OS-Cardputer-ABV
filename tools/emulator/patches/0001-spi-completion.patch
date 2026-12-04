@@ -1,0 +1,64 @@
+--- a/hw/ssi/esp32s3_gpspi.c
++++ b/hw/ssi/esp32s3_gpspi.c
+@@ -46,7 +46,9 @@
+ REG32(S3SPI_MISC,  0x20)
+     FIELD(S3SPI_MISC, CS0_DIS, 0, 1)
+ REG32(S3SPI_DMA_CONF, 0x30)
+-REG32(S3SPI_DMA_INT_RAW, 0x38)
++REG32(S3SPI_DMA_INT_ENA, 0x34)
++REG32(S3SPI_DMA_INT_RAW, 0x3C)
++REG32(S3SPI_DMA_INT_CLR, 0x38)
+ REG32(S3SPI_DMA_INT_ST,  0x40)
+ REG32(S3SPI_W0,   0x98)
+ REG32(S3SPI_W15,  0xD4)
+@@ -68,6 +70,8 @@
+     uint32_t ms_dlen_reg;
+     uint32_t misc_reg;
+     uint32_t dma_conf_reg;
++    uint32_t dma_int_raw;
++    uint32_t dma_int_ena;
+     uint32_t data_reg[ESP32S3_GPSPI_BUF_WORDS];
+ } Esp32s3GpspiState;
+ 
+@@ -147,9 +151,11 @@
+         memcpy(s->data_reg, buf, nbytes);
+     }
+ 
+-    /* USR is self-clearing; signal transaction done. */
++    /* IDF 5.x polls TRANS_DONE (bit 12), not CMD.USR. Keep RAW latched
++     * until its W1C acknowledgement, and drive the masked interrupt level. */
++    s->dma_int_raw |= 1U << 12;
+     if (s->irq) {
+-        qemu_irq_pulse(s->irq);
++        qemu_set_irq(s->irq, !!(s->dma_int_raw & s->dma_int_ena));
+     }
+ }
+ 
+@@ -169,9 +175,9 @@
+     case A_S3SPI_MS_DLEN:  return s->ms_dlen_reg;
+     case A_S3SPI_MISC:     return s->misc_reg;
+     case A_S3SPI_DMA_CONF: return s->dma_conf_reg;
+-    case A_S3SPI_DMA_INT_RAW:
+-    case A_S3SPI_DMA_INT_ST:
+-        return 0;
++    case A_S3SPI_DMA_INT_ENA: return s->dma_int_ena;
++    case A_S3SPI_DMA_INT_RAW: return s->dma_int_raw;
++    case A_S3SPI_DMA_INT_ST: return s->dma_int_raw & s->dma_int_ena;
+     default:
+         return 0;
+     }
+@@ -194,6 +200,14 @@
+     case A_S3SPI_MS_DLEN:  s->ms_dlen_reg = value; break;
+     case A_S3SPI_MISC:     s->misc_reg = value; break;
+     case A_S3SPI_DMA_CONF: s->dma_conf_reg = value; break;
++    case A_S3SPI_DMA_INT_ENA:
++        s->dma_int_ena = value & 0x1fffff;
++        qemu_set_irq(s->irq, !!(s->dma_int_raw & s->dma_int_ena));
++        break;
++    case A_S3SPI_DMA_INT_CLR:
++        s->dma_int_raw &= ~value;
++        qemu_set_irq(s->irq, !!(s->dma_int_raw & s->dma_int_ena));
++        break;
+     case A_S3SPI_CMD:      esp32s3_gpspi_do_command(s, value); break;
+     default:
+         break;
