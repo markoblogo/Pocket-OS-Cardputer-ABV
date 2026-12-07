@@ -16,6 +16,13 @@ exports internal recordings. Everyday use works without an AI service.
 [Install / upgrade](docs/INSTALL.md) · [Mac Companion](docs/COMPANION_DESKTOP.md) ·
 [Games controls](docs/GAMES.md)
 
+## Field check — 7 December 2026
+
+ADV installation and unchanged Voice/settings digests are verified. Two real
+PLAUD transcript exports passed manual Companion import, display, deduplication
+and export checks. **Summary was not requested.**
+[Evidence and limits](docs/FIELD_STATUS_2026-12-07.md).
+
 > **0.3.0-rc4 is a release candidate.** Software checks and hardware observations
 > are tracked separately. GPS development is paused: the tested CAP responds on
 > I2C but supplies no GNSS UART data. Music, Reader and Games do not require GPS.

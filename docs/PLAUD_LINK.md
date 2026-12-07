@@ -192,3 +192,15 @@ unqualified. The new firmware is compiled locally, not flashed in this block.
 Public rc4 binaries remain unchanged. PLAUD is unreleased source work; committing
 and pushing it does not flash a device, authorize an account, publish new release
 assets or transfer prepared media into Framewright.
+
+## Real transcript-only field check — 2026-12-07
+
+Two owner-exported Markdown transcripts passed actual manual import, UI display,
+byte preservation, repeated-import deduplication and ZIP export in the local
+Companion. **Summary was not requested and is not an outstanding requirement for
+this test.** The owner reports real PLAUD/phone pairing. No original audio was
+supplied, so ASR accuracy was not assessed. Cloud/remote recorder control and
+physical Cardputer-note association were not exercised.
+[Full field status](FIELD_STATUS_2026-12-07.md). Earlier unboxing/flash deferrals in
+this guide refer to the preparation phase; the dated field record supersedes
+those statements for the checks it explicitly documents.

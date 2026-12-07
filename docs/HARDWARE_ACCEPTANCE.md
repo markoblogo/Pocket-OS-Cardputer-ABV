@@ -68,3 +68,12 @@ Mac Studio synthetic captures are software evidence. Physical ADV/SD acceptance,
 PLAUD unboxing, account authorization, live content mapping and microphone/input
 loss tests remain pending. No device was flashed; no account/premium activation
 or Framewright handoff occurred. See PLAUD_LINK.md and SMOKE_TEST.md.
+
+## 2026-12-07: local ADV installation, preserved-data verification
+
+The normal hardware build (not emulator-media firmware) was flashed; three write
+digests passed. A private full 8 MiB backup was saved, and Voice/NVS digests matched
+after writing. An initial USB reset left ROM download mode; watchdog reset was
+issued. This is installation/preservation evidence, not a passed Launcher, Reader,
+PLAUD input, audio or endurance gate. Screen acceptance awaits an owner observation.
+See [binary identity and PLAUD transcript-only check](FIELD_STATUS_2026-12-07.md).

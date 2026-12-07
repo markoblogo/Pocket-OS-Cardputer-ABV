@@ -1,5 +1,16 @@
 # Project status: 0.3.0-rc4
 
+## Latest field check — 2026-12-07
+
+The current local ADV hardware build was flashed and write-verified; internal
+Voice and NVS matched their pre-update backups. Physical screen/input acceptance
+after this installation is still pending. The owner paired PLAUD with the phone;
+two real transcript exports passed manual Companion import/display, repeat
+deduplication and portable-export checks. **Summary was intentionally not requested.**
+See [field evidence and boundaries](FIELD_STATUS_2026-12-07.md). Published rc4
+release assets remain unchanged. Earlier preparation statements below describe
+their dated source/emulator phase, not this new field check.
+
 Reader now displays indexed titles/authors, transliterates Cyrillic metadata,
 scrolls the selected long row and keeps the display awake during active speed
 reading. Pausing/exiting restores the normal power policy. File names and
