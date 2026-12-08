@@ -164,7 +164,7 @@ licenses; see [third-party notices](docs/THIRD_PARTY_NOTICES.md).
 <!-- ABVX:ECOSYSTEM:BEGIN -->
 ## ABVX ecosystem
 
-- [TONFELD](https://github.com/markoblogo/TONFELD/releases/latest) — Controls TONFELD through the versioned, token-protected cast API and checks the shared contract in CI. Current release: `v0.9.0`.
+- [YTMamp](https://github.com/markoblogo/YTMamp/releases/latest) — Controls YTMamp through the versioned, token-protected cast API and checks the shared contract in CI. Current release: `v0.12.0`.
 - [AGENTS.md_generator](https://agentsmd.abvx.xyz/) — Keeps repository guidance and machine-readable context current. Current release: `v0.5.1`.
 - [abvx-agent-skills](https://abvx.xyz/work/abvx-agent-skills) — Uses shared, reviewable agent capabilities during maintenance. Current release: `v0.16.1`.
 
