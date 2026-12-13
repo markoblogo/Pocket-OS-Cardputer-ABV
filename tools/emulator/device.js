@@ -50,20 +50,39 @@ const hostPlayer=new Audio();let hostMusicFile='',hostMusicURL='',hostMusicGener
 async function updateHostMusic(music){
  if(!music?.playing){hostPlayer.pause();hostPlayer.currentTime=0;hostMusicFile='';hostMusicGeneration++;return}
  hostPlayer.volume=Math.max(0,Math.min(1,(music.volume||0)/255));
- if(music.file===hostMusicFile)return;
- hostMusicFile=music.file;const generation=++hostMusicGeneration;
- const response=await firmwareFetch('/media/'+encodeURIComponent(music.file));
+ const clip=/^([A-F0-9]{8}\.PAV)\.(\d+)$/.exec(music.file);
+ const pos=clip?Number(clip[2])/12:0;
+ const name=clip?clip[1]+'.'+Math.floor(pos/15)+'.wav':music.file;
+ if(name===hostMusicFile){
+  if(clip&&hostPlayer.readyState>=2&&Math.abs(hostPlayer.currentTime-pos%15)>.24)hostPlayer.currentTime=pos%15;
+  return;
+ }
+ hostMusicFile=name;const generation=++hostMusicGeneration;
+ const response=await firmwareFetch('/media/'+encodeURIComponent(name));
  if(!response.ok){hostMusicFile='';throw Error('Host audio source unavailable')}
  const blob=await response.blob();if(generation!==hostMusicGeneration)return;
  hostPlayer.pause();if(hostMusicURL)URL.revokeObjectURL(hostMusicURL);
  hostMusicURL=URL.createObjectURL(blob);hostPlayer.src=hostMusicURL;
- await hostPlayer.play();
+ if(clip)hostPlayer.currentTime=pos%15;
+ try { await hostPlayer.play(); }
+ catch(e) {
+  if(e.name!=='NotAllowedError') throw e;
+  error.textContent='Click or press a key to enable audio';
+  const unlock=()=>{
+   window.removeEventListener('pointerdown',unlock);
+   window.removeEventListener('keydown',unlock);
+   error.textContent='';
+   if(hostMusicFile)hostPlayer.play().catch(e=>error.textContent=e.message);
+  };
+  window.addEventListener('pointerdown',unlock);
+  window.addEventListener('keydown',unlock);
+ }
 }
-hostPlayer.onended=()=>{if(hostMusicFile)press('right').catch(e=>error.textContent=e.message)};
+hostPlayer.onended=()=>{if(hostMusicFile.toLowerCase().endsWith('.mp3'))press('right').catch(e=>error.textContent=e.message)};
 window.PocketHostAudio={state:()=>({source:'host_media_output',file:hostMusicFile,playing:!hostPlayer.paused,time:hostPlayer.currentTime,volume:hostPlayer.volume}),element:hostPlayer};
 function animate(now){requestAnimationFrame(animate);if(now-lastRender<1000/30)return;lastRender=now;for(const [name,n] of keys){const active=held.has(name)||(pulses.get(name)||0)>now;n.position.y=rest.get(name)-(active?.65:0);n.material.emissive.set(active?'#ff8b38':'#000');n.material.emissiveIntensity=active?.6:0}controls.update();renderer.render(scene,camera)}requestAnimationFrame(animate);
 async function poll(){try{const r=await firmwareFetch('/state',{cache:'no-store'});if(!r.ok)throw Error('Firmware unavailable');if(r.ok){const s=await r.json();lastState={...s,online:true};frame=s.frames;cable.visible=s.host_audio?.route==='headphones';for(const e of s.keys||[]){if(e.seq<=lastSeq)continue;lastSeq=e.seq;const name=e.row===4?'BUTTON_GO':`KEY_${e.row}_${e.col}`;if(e.down){held.add(name);pulses.set(name,performance.now()+450);animations++}else held.delete(name);if(recording)reportEvents.push(e)}
- if(!recording)status.textContent=`LIVE / frame ${frame} / keys ${lastSeq} / 56 + Go / Mac: ${s.host_audio?.route||'unknown'}${s.music?.playing?' / HOST MP3 AUDIO':''}`;
+ if(!recording)status.textContent=`LIVE / frame ${frame} / keys ${lastSeq} / 56 + Go / Mac: ${s.host_audio?.route||'unknown'}${s.music?.playing?' / HOST AUDIO':''}`;
  if(s.music)updateHostMusic(s.music).catch(e=>error.textContent=e.message);
  const image=await firmwareFetch('/frame.png',{cache:'no-store'});if(image.ok){const bitmap=await createImageBitmap(await image.blob());lcdContext.drawImage(bitmap,0,0);bitmap.close();texture.needsUpdate=true}}}catch(e){lastState={...lastState,online:false};status.textContent='Emulator unavailable'}setTimeout(poll,100)}if(!studio||studioMode!=='plaud')poll();
 const ray=new THREE.Raycaster(),pointer=new THREE.Vector2();let downPoint;

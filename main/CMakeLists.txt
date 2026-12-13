@@ -1,6 +1,7 @@
 idf_component_register(
     SRCS
         "main.cpp"
+        "video_player.cpp"
         "emulator_media.cpp"
         "games_app.cpp"
         "games_core.cpp"

@@ -6,6 +6,7 @@ cardputer_time_sync.py
 cardputer_upload.py
 needle_intent_adapter.py
 prepare_music.py
+prepare_video.py
 voice_companion.py
 plaud_link.py
 plaud_microphone.py

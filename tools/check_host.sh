@@ -31,3 +31,6 @@ c++ -std=c++17 -Wall -Wextra -Werror -I tests/render_stub -I main tests/plaud_ap
 
 c++ -std=c++17 -Wall -Wextra -Werror -I main tests/storage_rc5_test.cpp main/note_store.cpp main/reader_state.cpp main/persistence.cpp -o "$work/storage"
 "$work/storage" "$work"
+
+c++ -std=c++17 -Wall -Wextra -Werror -I tests/video_stub -I main tests/video_playback_test.cpp main/video_player.cpp -o "$work/video_playback"
+"$work/video_playback" "$work"

@@ -1,3 +1,4 @@
+#include "video_player.h"
 #include "library_page.h"
 #include "reader_state.h"
 #include "note_store.h"
@@ -180,8 +181,8 @@ uint32_t connection_upload_last_activity_ms = 0;
 
 LGFX_Sprite canvas(&M5.Display);
 
-enum class Screen { Launcher, Dashboard, MusicList, MusicInfo, MusicPlaying, ReaderList, ReaderView, ReaderSpeed, NotesList, NotesView, NotesEdit, NotesDeleteConfirm, RecorderList, RecorderRecording, RecorderPlaying, RecorderDeleteConfirm, TimeApp, FilesList, FilesInfo, FilesDeleteConfirm, Randomizer, HabitsList, HabitsStats, HabitsManage, HabitsEdit, HabitsDisableConfirm, Settings, Connections, InboxList, InboxDetail, GnssLab, Running, Plaud, Games, Message };
-constexpr int LAUNCHER_APP_COUNT = 14;
+enum class Screen { Launcher, Dashboard, MusicList, MusicInfo, MusicPlaying, ReaderList, ReaderView, ReaderSpeed, NotesList, NotesView, NotesEdit, NotesDeleteConfirm, RecorderList, RecorderRecording, RecorderPlaying, RecorderDeleteConfirm, TimeApp, FilesList, FilesInfo, FilesDeleteConfirm, Randomizer, HabitsList, HabitsStats, HabitsManage, HabitsEdit, HabitsDisableConfirm, Settings, Connections, InboxList, InboxDetail, GnssLab, Running, Plaud, Games, Message, VideoList, VideoPlaying, BootVideo };
+constexpr int LAUNCHER_APP_COUNT = 15;
 enum class Key { None, Up, Down, Left, Right, Ok, Back, Home, One, Two, Backspace };
 enum class VolumeMode { Mute = 0, Mid = 1, Loud = 2 };
 enum class SpeedMode { OneWord = 0, TwoWords = 1, Line = 2 };
@@ -4173,6 +4174,14 @@ void openLauncherApp(int index)
         screen = Screen::Plaud;
         blockInput(250);
     }
+    else if (index == 14) {
+        if (connection_httpd || connection_upload_active) { showMessage("VIDEO", "Stop Transfer"); return; }
+        if (playing || journey.active()) { showMessage("VIDEO", "Stop audio / Journey"); return; }
+        if (!initSd()) { showMessage("VIDEO", "Insert SD"); return; }
+        video::scan(false);
+        screen = Screen::VideoList;
+        blockInput(250);
+    }
     else if (index == 13) {
         games::enter(M5.millis());
         screen = Screen::Games;
@@ -4307,7 +4316,7 @@ void drawCyberAccent()
 
 void drawLauncher()
 {
-    static const char* labels[] = {"[#] LISTEN", "[=] READ", "[+] WRITE", "[o] VOICE", "[~] TIME", "[*] FILES", "[?] DECIDE", "[x] ROUTINES", "[%] SETTINGS", "[~] TRANSFER", "[>] INBOX", "[^] JOURNEY", "[P] PLAUD", "[G] GAMES"};
+    static const char* labels[] = {"[#] LISTEN", "[=] READ", "[+] WRITE", "[o] VOICE", "[~] TIME", "[*] FILES", "[?] DECIDE", "[x] ROUTINES", "[%] SETTINGS", "[~] TRANSFER", "[>] INBOX", "[^] JOURNEY", "[P] PLAUD", "[G] GAMES", "[>] VIDEO"};
     constexpr int launcher_count = sizeof(labels) / sizeof(labels[0]);
     static_assert(launcher_count == LAUNCHER_APP_COUNT, "Launcher count must match navigation");
     canvas.fillScreen(uiBg());
@@ -7653,6 +7662,7 @@ void drawIfDirty()
 #ifdef POCKET_EMULATOR_MEDIA
     emulator_media::ui(static_cast<unsigned>(screen), launcher_index, display_off);
 #endif
+    if (screen == Screen::BootVideo || screen == Screen::VideoPlaying) return;
     if (!dirty || display_off) return;
     const bool portrait = screen == Screen::Games && games::portrait();
     const int width = portrait ? SCREEN_H : SCREEN_W;
@@ -7669,7 +7679,26 @@ void drawIfDirty()
             screen = Screen::Games;
         }
     }
-    if (screen == Screen::Launcher) drawLauncher();
+    if (screen == Screen::VideoList) {
+        canvas.fillScreen(uiBg());
+        canvas.setTextColor(uiAccent(),uiBg());
+        canvas.setTextSize(2);
+        canvas.setCursor(6,5);
+        canvas.printf("%.18s",video::folderTitle.empty() ? "VIDEO" : video::folderTitle.c_str());
+        canvas.setTextSize(1);
+        int start = std::max(0,video::selected-2);
+        if (video::clips.empty()) { canvas.setCursor(6,40); canvas.print(video::folderTitle.empty() ? "Sync videos in Companion" : "Empty playlist"); }
+        for (int i=start; i<int(video::clips.size()) && i<start+5; ++i) {
+            canvas.setCursor(6,30+16*(i-start));
+            canvas.setTextColor(i==video::selected?uiBg():uiFg(),i==video::selected?uiFg():uiBg());
+            canvas.printf("%c %s%.32s",i==video::selected?'>':' ',video::clips[i].folder ? "[+] " : "",video::clips[i].title.c_str());
+        }
+        canvas.setCursor(6,119);
+        canvas.setTextColor(uiDim(),uiBg());
+        canvas.print(*video::status?video::status:"ENTER PLAY/PAUSE  D STATS  GO BACK");
+        canvas.pushSprite(0,0);
+    }
+    else if (screen == Screen::Launcher) drawLauncher();
     else if (screen == Screen::Dashboard) drawDashboard();
     else if (screen == Screen::MusicList) drawMusicList();
     else if (screen == Screen::MusicInfo) drawMusicInfo();
@@ -7951,8 +7980,23 @@ bool openInboxEvent(std::string* err = nullptr)
     return false;
 }
 
+void exitVideo() {
+    video::stop();
+    screen = screen == Screen::BootVideo ? Screen::Launcher : Screen::VideoList;
+    last_input_ms = M5.millis();
+    blockInput(200);
+    dirty = true;
+}
+
 void handleKey(KeyEvent ev)
 {
+    if (screen == Screen::BootVideo || screen == Screen::VideoPlaying) {
+        if (ev.key == Key::Home || ev.key == Key::Back ||
+            (ev.key == Key::Ok && screen == Screen::BootVideo)) exitVideo();
+        else if (ev.key == Key::Ok) video::toggle();
+        else if (shortcutChar(ev) == 'd') video::toggleStats();
+        return;
+    }
     const bool has_shortcut_char = shortcutChar(ev) != 0;
     if (ev.key == Key::None && !has_shortcut_char) return;
     if (ev.key == Key::None &&
@@ -7971,6 +8015,19 @@ void handleKey(KeyEvent ev)
     last_input_ms = M5.millis();
     if (display_off || display_dim) {
         wakeDisplay();
+        return;
+    }
+    if (screen == Screen::VideoList) {
+        if (ev.key == Key::Home || ev.key == Key::Back) {
+            if (!video::leaveFolder()) screen = Screen::Launcher;
+        }
+        else if (ev.key == Key::Up && video::selected>0) --video::selected;
+        else if (ev.key == Key::Down && video::selected+1<int(video::clips.size())) ++video::selected;
+        else if (ev.key == Key::Ok && !video::enterFolder()) {
+            applyVolume();
+            if (video::start(false, sd_card)) screen = Screen::VideoPlaying;
+        }
+        dirty = true;
         return;
     }
     if (handleOneButtonCapture(ev)) return;
@@ -8974,6 +9031,10 @@ extern "C" void app_main(void)
     loadConfig();
     loadReaderState();
     drawSplash();
+    if (initSd() && video::scan(true)) {
+        applyVolume();
+        if (video::start(true, sd_card)) screen = Screen::BootVideo;
+    }
     last_input_ms = M5.millis();
     dirty = true;
 
@@ -8981,6 +9042,13 @@ extern "C" void app_main(void)
         M5.update();
         KeyEvent ev = pollKey();
         handleKey(ev);
+        if (screen == Screen::VideoPlaying || screen == Screen::BootVideo) {
+            last_input_ms = M5.millis();
+            drawIfDirty();
+            if (!video::update()) exitVideo();
+            vTaskDelay(1);
+            continue;
+        }
         processPersistence();
         processConnectionUploadOps();
         processConnectionTimeSync();

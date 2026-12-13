@@ -78,7 +78,7 @@ dialog{border:1px solid #70423e;background:#101411;color:var(--text);padding:0;b
 <div class="shell">
   <aside class="rail">
     <div class="brand">ABV<span>x</span></div>
-    <div class="version">MAC COMPANION / 0.3.0-rc4</div>
+    <div class="version">MAC COMPANION / 0.3.0-rc6</div>
     <nav class="nav"><a class="active" href="#device">01 DEVICE</a><a href="#activity">02 ACTIVITY</a><a href="#content">03 CONTENT</a><a href="#firmware">04 FIRMWARE</a></nav>
     <div class="rail-state"><div><i id="railLed" class="led"></i><span id="railLabel">SCANNING</span></div><div id="railPath" class="tiny">Looking for ABVx SD...</div></div>
   </aside>
@@ -845,13 +845,28 @@ body>*:not(#simpleCompanion):not(dialog):not(#toast):not(script):not(style){disp
 (() => {
   const el = id => document.getElementById(id);
   const root = document.createElement('div'); root.id='simpleCompanion';
-  root.innerHTML=`<header class="simple-head"><div><h1>Cardputer Companion</h1><small>Music, books and recordings. Local on your Mac.</small></div><div id="simpleRefresh"></div></header>
+  root.innerHTML=`<header class="simple-head"><div><h1>Cardputer Companion</h1><small>Music, video, books and recordings. Local on your Mac.</small></div><div id="simpleRefresh"></div></header>
   <section class="connection" aria-live="polite"><h2 id="simpleConnectionTitle">Connect Cardputer</h2><p id="simpleConnectionHelp">Checking connection…</p><div class="connections"><span id="simpleSD"></span><span id="simpleUSB"></span></div></section>
   <div class="simple-grid">
     <section class="simple-panel" id="simpleMusic"><h2>Music</h2><p>Sync your local music folder or add MP3 files. Insert the SD into your Mac card reader.</p><button class="btn primary" id="simpleSyncMusic">Sync music</button></section>
     <section class="simple-panel" id="simpleBooks"><h2>Books</h2><p>Copy books to SD. EPUB, FB2 and TXT are prepared for reading on Cardputer.</p><button class="btn primary" id="simpleSyncBooks">Sync books</button></section>
     <section class="simple-panel" id="simpleVoice"><h2>Recordings</h2><p>Open Transfer on Cardputer and join its Wi-Fi from your Mac. USB alone cannot export recordings.</p><div id="simpleVoiceActions"></div><p class="simple-help">Originals stay on the device. Transcription requires a separately installed local engine.</p></section>
   </div>
+  <section class="simple-panel" id="simpleVideo"><h2>Video</h2>
+    <p>Downloads / Cardputer Local / Video Source → SD / video · 240 × 135 · 12 fps · mono<br>
+    Name one clip BOOT.mp4 for startup (up to 10 seconds). Other clips appear in VIDEO. Requires FFmpeg.</p>
+    <button class="btn primary" id="simpleSyncVideo" disabled>Convert and sync videos</button>
+    <details id="videoFolders"><summary>Manage playlists on this Mac</summary>
+      <div class="videoRow"><label>Folder <select id="videoFrom"></select></label>
+        <button class="btn" id="videoRefresh">Refresh</button>
+        <input id="videoName" aria-label="Playlist name" maxlength="32" placeholder="New playlist name">
+        <button class="btn" id="videoCreate">Create folder</button></div>
+      <div id="videoFiles"></div>
+      <div class="videoRow"><label>Move selected to <select id="videoTo"></select></label>
+        <button class="btn" id="videoMove" disabled>Move files</button>
+        <span id="videoResult" role="status"></span></div>
+    </details>
+  </section>
   <section class="simple-result"><div class="simple-job" id="simpleJob" role="status">Ready</div><details id="simpleLog"><summary>Last operation details</summary></details></section>
   <details><summary>Additional actions: firmware, notes and time</summary><div class="simple-extra" id="simpleExtra"></div><p><a href="/studio/" style="color:inherit">[ PLAUD Link / 3D Studio ]</a> — optional simulator and shared sessions. No account connected.</p></details>
   <footer>No automatic transfers or flashing. Wait for operations to finish, then eject the SD in Finder.</footer>`;
@@ -880,6 +895,67 @@ body>*:not(#simpleCompanion):not(dialog):not(#toast):not(script):not(style){disp
   dialog.addEventListener('cancel',()=>el('intentCancelBtn').click());
   function sync(kind){el('intentInput').value=`sync ${kind} to sd`;el('intentResolveBtn').click();dialog.showModal();}
   el('simpleSyncMusic').onclick=()=>sync('music');el('simpleSyncBooks').onclick=()=>sync('books');
+  const from = el('videoFrom'), to = el('videoTo'), files = el('videoFiles');
+  let groups = [], editing = false, videoSyncPending = false;
+  function updateMove(){
+    el('videoMove').disabled=editing||!to.options.length||!files.querySelector('input:checked');
+  }
+  function showClips(){
+    files.replaceChildren();
+    to.replaceChildren();
+    for(const group of groups){
+      if(group.name!==from.value){
+        to.add(new Option(group.name||'Video Source',group.name));
+        continue;
+      }
+      for(const name of group.files){
+        const label=document.createElement('label'), box=document.createElement('input');
+        box.type='checkbox';box.value=name;box.onchange=updateMove;
+        label.append(box,document.createTextNode(' '+name));files.append(label);
+      }
+    }
+    if(!files.children.length) files.textContent='No clips here. Add videos in Finder or move them from another folder.';
+    updateMove();
+  }
+  async function library(action,params={}){
+    if(editing)return;
+    editing=true;
+    const result=el('videoResult');
+    result.textContent='Loading…';
+    const current=from.value;
+    for(const x of [from,to,el('videoCreate'),el('videoRefresh'),el('videoMove')])x.disabled=true;
+    try{
+      const data=await api('/api/video-library',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...params})});
+      groups=data.groups;
+      from.replaceChildren(...groups.map(g=>new Option((g.name||'Video Source')+' ('+g.files.length+')',g.name)));
+      const selected=action==='move'?params.to:current;
+      if(groups.some(g=>g.name===selected))from.value=selected;
+      if(action==='create'){el('videoName').value='';}
+      showClips();
+      if(action==='create')to.value=params.name;
+      result.textContent=action==='list'?'BOOT stays in Video Source.':'Saved on Mac. Sync videos to update SD.';
+    }catch(e){result.textContent=e.message}
+    finally{
+      editing=false;
+      for(const x of [from,to,el('videoCreate'),el('videoRefresh')])x.disabled=false;
+      updateMove();
+    }
+  }
+  el('videoFolders').ontoggle=()=>{if(el('videoFolders').open)library('list')};
+  el('videoRefresh').onclick=()=>library('list');
+  el('videoCreate').onclick=()=>library('create',{name:el('videoName').value.trim()});
+  from.onchange=showClips;
+  el('videoMove').onclick=()=>library('move',{from:from.value,to:to.value,files:[...files.querySelectorAll('input:checked')].map(x=>x.value)});
+  el('simpleSyncVideo').onclick=async()=>{
+    el('simpleSyncVideo').disabled=true;
+    try {
+      const result=await api('/api/sync-video',{method:'POST',body:'{}'});
+      videoSyncPending=true;
+      el('videoResult').textContent='Preparing video playlists…';
+      toast(result.message);
+      await refresh();
+    } catch(e){toast(e.message,true)}
+  };
   let lastTerminal='';
   let actualStatus=null;
   const upstreamFetch=window.fetch.bind(window);
@@ -899,13 +975,17 @@ body>*:not(#simpleCompanion):not(dialog):not(#toast):not(script):not(style){disp
     const hasUSB=Boolean(actualStatus?.usb_ports?.length);
     const state=String(actualStatus?.job?.state || 'UNKNOWN').toUpperCase();const running=state==='RUNNING';
     el('simpleConnectionTitle').textContent=!actualStatus?'Checking connection…':ready?'SD connected':hasUSB?'Cardputer detected over USB':'Connect Cardputer';
-    el('simpleConnectionHelp').textContent=ready?'Ready to transfer music and books. Choose an action below.':'For music and books, insert SD into your Mac card reader. For recordings, open Transfer and join Cardputer Wi-Fi.';
+    el('simpleConnectionHelp').textContent=ready?'Ready to transfer music, videos and books. Choose an action below.':'For music, videos and books, insert SD into your Mac card reader. For recordings, open Transfer and join Cardputer Wi-Fi.';
     el('simpleSD').textContent=!actualStatus?'SD: checking':ready?`SD: ${el('musicCount').textContent} tracks · ${el('bookCount').textContent} books`:'SD: not connected';
     el('simpleUSB').textContent=!actualStatus?'USB: checking':hasUSB?'USB: detected (flashing)':'USB: not detected';
-    el('simpleSyncMusic').disabled=!ready||running;el('simpleSyncBooks').disabled=!ready||running;
+    el('simpleSyncVideo').disabled=!ready||running;el('simpleSyncMusic').disabled=!ready||running;el('simpleSyncBooks').disabled=!ready||running;
     el('simpleJob').textContent=!actualStatus?'Waiting for Companion…':running?'Operation in progress. Keep the device connected.':state.includes('FAIL')||state.includes('ERROR')?'Operation did not finish. Open the details below.':state.includes('DONE')||state.includes('SUCCESS')?'Operation completed.':'Ready';
     const output=el('terminal').textContent;if(output!==lastTerminal){if(lastTerminal||running)el('simpleLog').open=true;lastTerminal=output;}
     if(running&&dialog.open)dialog.close();
+    if(videoSyncPending && actualStatus?.job?.name==='SYNC VIDEO' && !running){
+      videoSyncPending=false;
+      el('videoResult').textContent=state==='DONE'?'Video playlists synced to SD.':'Sync failed. Check operation details.';
+    }
     if(/FAILED|ERROR/.test(state)) {
       const detail=actualStatus?.job?.output || output;
       if(/cardputer_time_sync|TIME ERROR/.test(detail)) el('simpleJob').textContent='[!] Clock not set. Open Transfer and join Cardputer Wi-Fi.';
@@ -932,6 +1012,20 @@ html,body,#simpleCompanion,#simpleCompanion *,dialog,dialog *{font-family:Menlo,
 #simpleCompanion .connection p{font-size:12px;max-width:none}
 #simpleCompanion .connection .connections{font-size:11px;margin-top:8px;gap:20px;color:var(--accent)}
 #simpleCompanion .simple-grid{gap:10px}
+#simpleCompanion #simpleVideo{margin-top:10px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+#simpleCompanion #simpleVideo p{flex:1 1 320px;min-height:0;margin:0}
+#simpleCompanion #simpleVideo h2{margin:0}
+#simpleCompanion #simpleSyncVideo{width:auto;margin:0}
+#simpleCompanion .btn.primary:hover:not(:disabled){background:#dcffa5!important;color:#101510!important}
+#simpleCompanion #videoName{color:#eef4e8;background:#101510;border:1px solid #8a9b79;padding:7px}
+#simpleCompanion #videoName::placeholder{color:#bac7b1}
+#simpleCompanion #videoFolders{flex:1 0 100%;min-width:0}
+#simpleCompanion #videoFolders .videoRow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+#simpleCompanion #videoFolders :is(.btn,select,input){width:auto;margin:0}
+#simpleCompanion #videoFiles{max-height:160px;overflow:auto;margin-top:8px;padding:8px;border:1px dashed currentColor}
+#simpleCompanion #videoFiles label{display:block;cursor:pointer;overflow-wrap:anywhere;padding:4px}
+#simpleCompanion #videoFiles input{appearance:auto;vertical-align:middle;accent-color:#c3ff5e;height:auto}
+#simpleCompanion #videoResult{font-size:12px}
 #simpleCompanion .simple-panel,#simpleCompanion .card{padding:12px;background:#171e16;border:1px solid var(--line);border-radius:0;box-shadow:none}
 #simpleCompanion .simple-panel h2,#simpleCompanion .card h2{font-size:14px;margin:0 0 8px;color:var(--ink)}
 #simpleCompanion .simple-panel h2:before{content:'+ ';color:var(--accent)}

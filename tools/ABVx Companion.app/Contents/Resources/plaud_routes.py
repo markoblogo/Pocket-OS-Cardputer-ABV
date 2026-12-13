@@ -113,7 +113,7 @@ class PlaudRoutes:
 
     @staticmethod
     def proxy(route, payload=None):
-        if route not in ('state','frame.png','input','reset') and not re.fullmatch(r'media/[A-Za-z0-9._-]{1,63}\.mp3',route,re.I):
+        if route not in ('state','frame.png','input','reset') and not re.fullmatch(r'media/(?:[A-Za-z0-9._-]{1,63}\.mp3|[A-F0-9]{8}\.PAV\.[0-9]{1,3}\.wav)',route,re.I):
             raise LinkError('CAPABILITY_UNAVAILABLE','Unsupported Cardputer route')
         data=json.dumps(payload).encode() if payload is not None else None
         req=urllib.request.Request('http://127.0.0.1:17865/'+route,data=data,headers={'Content-Type':'application/json'})
