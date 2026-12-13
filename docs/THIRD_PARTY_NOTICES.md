@@ -33,3 +33,10 @@ PLAUD device branding/wordmark is third-party product identification, not covere
 by the project MIT license. Source and limits: `tools/plaud_ui/BRANDING.md`. The
 geometry is reconstructed from manufacturer views and awaits physical comparison.
 No PLAUD firmware, account materials or original owner photographs are bundled.
+
+## Optional FAT image preparation
+
+PyFatFS 1.1.0: https://github.com/nathanhi/pyfatfs, MIT, copyright its contributors.
+Used only by the optional local image builder; not vendored into firmware or the
+Companion app. PyFilesystem2 and the pinned helper runtime retain their upstream
+licenses. See tools/emulator/requirements-media.txt and installed distribution notices.

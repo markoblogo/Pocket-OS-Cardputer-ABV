@@ -37,6 +37,11 @@ with tempfile.TemporaryDirectory() as d:
    assert post('import',requestId='request-import-1',**p)[0]==200
    assert post('import',requestId='request-import-2',**p)[0]==200
    snapshot=json.loads(request('/api/plaud/state')[1]);assert len(snapshot['artifacts'])==2
+   aid=next(k for k,a in snapshot['artifacts'].items() if a['kind']=='transcript')
+   assert request('/api/plaud/artifact?id='+aid,authorized=False)[0]==403
+   assert request('/api/plaud/artifact?id='+aid)==(200,b'Synthetic transcript')
+   assert request('/api/plaud/artifact?id=../../SECRET')[0] in (400,404)
+   assert post('cardputer/import-notes',sessionId=sid)[0]==400
    status,data=request('/api/plaud/export?id='+sid);assert status==200
    with zipfile.ZipFile(io.BytesIO(data)) as z:
     assert len(z.namelist())==3 and 'Synthetic transcript' in z.read('session.md').decode()
@@ -47,5 +52,5 @@ with tempfile.TemporaryDirectory() as d:
    assert request('/api/shutdown',{})[0]==400
    assert post('capture',sourceId='plaud_fixture',action='stop',requestId='request-stop')[0]==200
    assert request('/studio/assets/../../SECRET')[0] in (400,404)
-   print('PLAUD HTTP: token/origin, import dedupe, portable export, busy shutdown PASS')
+   print('PLAUD HTTP: token/origin, verified artifact reads, owned-board guard, import dedupe, portable export, busy shutdown PASS')
   finally:server.shutdown();server.server_close();app.PLAUD.close()

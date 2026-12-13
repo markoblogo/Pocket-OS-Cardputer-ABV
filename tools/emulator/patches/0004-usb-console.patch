@@ -1,0 +1,21 @@
+--- a/hw/misc/esp32c3_jtag.c
++++ b/hw/misc/esp32c3_jtag.c
+@@ -20,6 +20,7 @@
+ {
+     ESP32C3UsbJtagState *s = ESP32C3_JTAG(opaque);
+     (void) s;
++    if (getenv("POCKET_EMULATOR_DIR") && addr == 4) return 2;
+     return 0;
+ }
+ 
+@@ -27,6 +28,10 @@
+ {
+     ESP32C3UsbJtagState *s = ESP32C3_JTAG(opaque);
+     (void) s;
++    if (getenv("POCKET_EMULATOR_DIR") && addr == 0) {
++        fputc(value & 255, stderr);
++        if ((value & 255) == '\n') fflush(stderr);
++    }
+ }
+ 
+ static const MemoryRegionOps esp32c3_jtag_ops = {

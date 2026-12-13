@@ -1,4 +1,5 @@
 #include "plaud_session.h"
+#include "persistence.h"
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
@@ -39,11 +40,17 @@ bool Session::save(const std::string& directory) {
   for(unsigned n=1;n<10000;n++) {
    char name[16];std::snprintf(name,sizeof(name),"P%06u.TXT",n);
    std::string target=directory+"/"+name,pending=target+".pending";
-   if(stat(target.c_str(),&st)!=0&&stat(pending.c_str(),&st)!=0){filename=name;id=filename.substr(0,filename.size()-4)+"-"+std::to_string(start_ms);break;}
+   if(stat(target.c_str(),&st)!=0&&stat(pending.c_str(),&st)!=0&&stat((target+".BAK").c_str(),&st)!=0){filename=name;id=filename.substr(0,filename.size()-4)+"-"+std::to_string(start_ms);break;}
   }
   if(filename.empty()){error="NAMESPACE FULL";return false;}
  }
  std::string target=directory+"/"+filename,pending=target+".pending",body=serialize();
+ const std::string backup=target+".BAK";
+ if(stat(target.c_str(),&st)!=0&&errno==ENOENT&&stat(backup.c_str(),&st)==0){
+  std::string previous;
+  if(!readSnapshot(backup,&previous)||previous!=saved_snapshot){error="SESSION FILE CHANGED";return false;}
+  if(std::rename(backup.c_str(),target.c_str())!=0){error="SD RECOVERY FAILED";return false;}
+ }
  if(stat(target.c_str(),&st)==0) {
   std::string previous;
   if(!readSnapshot(target,&previous)||previous!=saved_snapshot){error="SESSION FILE CHANGED";return false;}
@@ -55,7 +62,7 @@ bool Session::save(const std::string& directory) {
  if(std::fclose(f)!=0)ok=false;
  std::string verified;
  if(!ok||!readSnapshot(pending,&verified)||verified!=body){error="SD VERIFY FAILED";return false;}
- if(std::rename(pending.c_str(),target.c_str())!=0){error="SD SAVE FAILED";return false;}
+ if(!abvx::commitStagedFile(target.c_str(),pending.c_str())){error="SD SAVE FAILED";return false;}
  saved_snapshot=body;dirty=false;return true;
 }
 }

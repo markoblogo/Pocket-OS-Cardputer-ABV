@@ -94,7 +94,22 @@ bool mergeEventLog(const char* path, const char* temp_path,
         std::remove(temp_path);
         return false;
     }
-    // Keep the last committed generation through the SPIFFS rename gap.
+    return commitStagedFile(path, temp_path, err);
+}
+
+bool restoreMissing(const char* path)
+{
+    if (access(path, F_OK) == 0) return true;
+    if (errno != ENOENT) return false;
+    const auto backup = std::string(path) + ".BAK";
+    if (access(backup.c_str(), F_OK) != 0) return errno == ENOENT;
+    return std::rename(backup.c_str(), path) == 0;
+}
+
+bool commitStagedFile(const char* path, const char* temp_path, std::string* err)
+{
+    if (!restoreMissing(path)) return false;
+    // Keep the last committed generation through the FAT/SPIFFS rename gap.
     const std::string backup = std::string(path) + ".BAK";
     if (std::remove(backup.c_str()) != 0 && errno != ENOENT) {
         setError(err, "backup remove");
@@ -106,6 +121,7 @@ bool mergeEventLog(const char* path, const char* temp_path,
     }
     if (std::rename(temp_path, path) != 0) {
         setError(err, "rename");
+        restoreMissing(path);
         return false; // Keep both backup and staged data for recovery.
     }
     return true;

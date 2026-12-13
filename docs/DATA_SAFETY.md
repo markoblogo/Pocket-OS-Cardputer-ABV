@@ -1,4 +1,4 @@
-# Data safety contract (0.3.0-rc1)
+# Data safety contract (0.3.0-rc5)
 
 ## Internal flash
 
@@ -10,6 +10,14 @@ Inbox writes a synced temporary generation, renames the committed log to `.BAK`,
 then publishes the new log. If the log is missing, load restores `.BAK`. A partial
 `.NEW` never replaces the committed history. SPIFFS power-cut testing is pending.
 
+## Notes and Reader
+
+The editor accepts one printable ASCII line up to 512 bytes. PLAUD session
+headers, multiline or oversized content remain view-only. A changed original
+blocks replacement. Mac backup retains different same-name payloads by hash.
+Reader mark keys use the first 96 bits of the content SHA-256 in field five
+of BOOKS.IDX. Legacy filename marks cannot identify files renamed before migration.
+
 ## Music and books
 
 All source validation/preparation completes before publication. Invalid or empty
@@ -19,7 +27,9 @@ Only after all additions succeed is the new index published. The previous index
 is retained as INDEX.BAK / BOOKS.BAK. Superseded payloads move to the hidden
 `.abvx-retired` directory after publication, so they do not appear in device lists.
 If the active index is missing, the next sync restores its backup and required
-retired payloads before attempting a new publication.
+retired payloads before attempting a new publication, only when the index
+and payloads match .abvx-recovery.json. Missing proof or a mismatch requires
+manual recovery. Preserve the card and the original source folder.
 
 Interrupted retirement may temporarily leave extra visible files; rerunning sync
 finishes retirement. Do not manually delete `.abvx-retired` while recovering a
@@ -48,7 +58,10 @@ Legacy migration is documented separately in INSTALL.md.
 ## Unreleased PLAUD sessions
 
 Cardputer writes bounded PLAUD notes/relative markers into `notes/Pxxxxxx.TXT`
-through a pending snapshot with readback verification before rename. An externally
+through a pending snapshot with readback verification, then the existing staged
+`.BAK` publication sequence. FAT rename cannot replace an existing destination;
+the previous committed generation is retained across that gap. A retry restores
+a missing primary only when its backup matches the known saved snapshot. An externally
 changed snapshot is not replaced. Save errors retain RAM/pending data and display
 UNSAVED/RAM ONLY; open snapshots after interruption are not closed-session proof.
 Physical FAT/power-loss acceptance remains pending. No new formatting is added.

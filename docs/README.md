@@ -27,3 +27,5 @@ physical Cardputer behavior.
 
 Dated release reviews and `archive/` are historical evidence, not the current
 feature matrix. Research-donor documents are proposals, not adopted runtimes.
+
+- [Emulator media and review capture](EMULATOR_MEDIA.md): shared source folders, disposable FAT, English UI and native capture.

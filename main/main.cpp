@@ -1,3 +1,6 @@
+#include "library_page.h"
+#include "reader_state.h"
+#include "note_store.h"
 #include <M5Unified.hpp>
 #include <algorithm>
 #include <cerrno>
@@ -16,6 +19,7 @@
 #include <vector>
 
 #include <driver/sdspi_host.h>
+#include "emulator_media.h"
 #include <driver/spi_master.h>
 #include <esp_app_desc.h>
 #include <esp_event.h>
@@ -186,7 +190,7 @@ enum class TimeSetField { Hours = 0, Minutes = 1, Seconds = 2 };
 enum class ThemeMode { White = 0, Green = 1, Yellow = 2, Invert = 3 };
 enum class SoundMode { Off = 0, Low = 1, Mid = 2, Loud = 3, Max = 4 };
 enum class TimeoutMode { Short = 0, Normal = 1, Long = 2 };
-enum class MessageReturn { Launcher, Music, Notes, Files, Recorder, Habits };
+enum class MessageReturn { RetryNote, Launcher, Music, Notes, Files, Recorder, Habits };
 enum class ResumeTarget { Music = 0, Reader = 1, Notes = 2, Recorder = 3, Time = 4, Files = 5, Randomizer = 6, Habits = 7, Settings = 8, Connections = 9 };
 
 struct KeyEvent {
@@ -397,6 +401,8 @@ std::string active_book_name;
 bool reader_opened_this_session = false;
 std::string active_note_name;
 std::string last_note_name;
+Screen note_origin = Screen::NotesList;
+std::string note_original;
 std::string note_input;
 bool note_edit_existing = false;
 std::string reader_text;
@@ -489,7 +495,7 @@ void processConnectionTimeSync()
 bool flushAndClose(FILE* f)
 {
     if (!f) return false;
-    bool ok = true;
+    bool ok = !ferror(f);
     if (fflush(f) != 0) ok = false;
     if (fclose(f) != 0) ok = false;
     return ok;
@@ -825,28 +831,8 @@ void loadConfig()
 bool writeReaderState()
 {
     if (!initVoiceStorage()) return false;
-    FILE* f = fopen(READER_STATE_TMP_FILE, "wb");
-    if (!f) return false;
-    if (!last_reader_book.empty()) fprintf(f, "LAST|%s\n", last_reader_book.c_str());
-    for (const auto& item : reader_bookmarks) {
-        fprintf(f, "BMK|%s|%d\n", item.first.c_str(), item.second);
-    }
-    for (const auto& item : reader_stream_bookmarks) {
-        fprintf(f, "SBK2|%s|%lu\n", item.first.c_str(), static_cast<unsigned long>(item.second));
-    }
-    if (!flushAndClose(f)) {
-        std::remove(READER_STATE_TMP_FILE);
-        return false;
-    }
-    if (std::remove(READER_STATE_FILE) != 0 && errno != ENOENT) {
-        std::remove(READER_STATE_TMP_FILE);
-        return false;
-    }
-    if (std::rename(READER_STATE_TMP_FILE, READER_STATE_FILE) != 0) {
-        std::remove(READER_STATE_TMP_FILE);
-        return false;
-    }
-    return true;
+    return reader_state::save(READER_STATE_FILE, READER_STATE_TMP_FILE, last_reader_book,
+                              reader_bookmarks, reader_stream_bookmarks);
 }
 
 void saveReaderState()
@@ -861,6 +847,7 @@ void loadReaderState()
     reader_stream_bookmarks.clear();
     last_reader_book.clear();
     if (!initVoiceStorage()) return;
+    if (!abvx::restoreMissing(READER_STATE_FILE)) return;
     FILE* f = fopen(READER_STATE_FILE, "rb");
     bool loaded_legacy = false;
     if (!f && initSd()) {
@@ -1028,6 +1015,10 @@ bool initKeyboard()
 bool initSd()
 {
     if (sd_ready) return true;
+#ifdef POCKET_EMULATOR_MEDIA
+    sd_ready = emulator_media::mount(MOUNT_POINT);
+    return sd_ready;
+#endif
     esp_err_t ret;
     if (!spi_ready) {
         sdmmc_host_t host = SDSPI_HOST_DEFAULT();
@@ -1395,8 +1386,11 @@ std::string newRecordingNameFromMillis()
 }
 
 
-void scanTextDir(const char* vfs_path, const char* fat_path, std::vector<std::string>* out)
+LibraryPage book_page, music_page;
+void scanTextDir(const char* vfs_path, const char* fat_path, std::vector<std::string>* out, LibraryPage* page = nullptr)
 {
+    size_t ordinal = 0;
+    if (page) page->more = false;
     auto collect_posix = [&](DIR* dir) {
         int raw = 0;
         errno = 0;
@@ -1405,8 +1399,12 @@ void scanTextDir(const char* vfs_path, const char* fat_path, std::vector<std::st
             std::string name = entry->d_name;
             if (isHidden(name) || !hasTextExt(name)) continue;
             if (sdPathIsDir(std::string(vfs_path) + "/" + name)) continue;
+            if (page && !page->include(ordinal++, MAX_LIST_ENTRIES)) {
+                if (page->more) break;
+                continue;
+            }
             out->push_back(name);
-            if (out->size() >= MAX_LIST_ENTRIES) break;
+            if (!page && out->size() >= MAX_LIST_ENTRIES) break;
         }
         closedir(dir);
         return raw;
@@ -1418,6 +1416,7 @@ void scanTextDir(const char* vfs_path, const char* fat_path, std::vector<std::st
     if (!out->empty()) return;
 
     // Bypass the POSIX VFS adapter as a final read-only fallback.
+    ordinal = 0;
     FF_DIR fat_dir = {};
     FILINFO info = {};
     if (f_opendir(&fat_dir, fat_path) == FR_OK) {
@@ -1425,17 +1424,30 @@ void scanTextDir(const char* vfs_path, const char* fat_path, std::vector<std::st
             std::string name = info.fname;
             if (isHidden(name) || !hasTextExt(name)) continue;
             if (info.fattrib & AM_DIR) continue;
+            if (page && !page->include(ordinal++, MAX_LIST_ENTRIES)) {
+                if (page->more) break;
+                continue;
+            }
             out->push_back(name);
-            if (out->size() >= MAX_LIST_ENTRIES) break;
+            if (!page && out->size() >= MAX_LIST_ENTRIES) break;
         }
         f_closedir(&fat_dir);
     }
 }
 
+std::map<std::string, std::string> book_ids;
+std::string bookmarkKey(const std::string& name)
+{
+    auto it = book_ids.find(reader_catalog::filenameKey(name));
+    return it == book_ids.end() ? name : it->second;
+}
+
 void scanBooks()
 {
-    scanTextDir(BOOKS_DIR, "0:/books", &books);
-    std::sort(books.begin(), books.end());
+    book_ids.clear();
+    scanTextDir(BOOKS_DIR, "0:/books", &books, &book_page);
+    if (books.empty() && book_page.number) { book_page = {}; scanBooks(); return; }
+    std::sort(books.begin(), books.end(), [](const auto& a, const auto& b) { return strcasecmp(a.c_str(), b.c_str()) < 0; });
     book_labels.clear();
     FILE* index = fopen(BOOKS_INDEX_FILE, "rb");
     if (index) {
@@ -1449,6 +1461,14 @@ void scanBooks()
             }
             reader_catalog::Entry entry;
             if (reader_catalog::parseIndexLine(line, &entry)) {
+                auto file = std::lower_bound(books.begin(), books.end(), entry.filename,
+                    [](const auto& a, const auto& b) { return strcasecmp(a.c_str(), b.c_str()) < 0; });
+                if (file == books.end() || reader_catalog::filenameKey(*file) != entry.filename) continue;
+                if (!entry.identity.empty()) {
+                    book_ids[entry.filename] = entry.identity;
+                    reader_state::migrate(reader_bookmarks, *file, entry.identity);
+                    reader_state::migrate(reader_stream_bookmarks, *file, entry.identity);
+                }
                 book_labels[entry.filename] = entry.label;
                 if (book_labels.size() >= MAX_LIST_ENTRIES) break;
             }
@@ -1588,6 +1608,16 @@ void processPersistence()
 
 void scanNotes()
 {
+    // Recover only interrupted edits (a completed edit has no .NEW).
+    if (DIR* dir = opendir(NOTES_DIR)) {
+        while (dirent* entry = readdir(dir)) {
+            std::string name = entry->d_name;
+            if (name.size() <= 8 || name.substr(name.size()-8) != ".TXT.NEW") continue;
+            std::string target = std::string(NOTES_DIR) + "/" + name.substr(0, name.size()-4);
+            abvx::restoreMissing(target.c_str());
+        }
+        closedir(dir);
+    }
     scanTextDir(NOTES_DIR, "0:/notes", &notes);
     std::sort(notes.begin(), notes.end());
     const int total = static_cast<int>(notes.size()) + 1;
@@ -1628,7 +1658,8 @@ std::string habitDayId()
 
 bool ensureHabitsDir(std::string* err = nullptr)
 {
-    return ensureSdDir(HABITS_DIR, err);
+    return ensureSdDir(HABITS_DIR, err) && abvx::restoreMissing(HABITS_FILE) &&
+           abvx::restoreMissing(HABIT_LOG_FILE) && abvx::restoreMissing(HABIT_STATE_FILE);
 }
 
 bool ensureDefaultHabits(std::string* err = nullptr)
@@ -1663,10 +1694,11 @@ void loadHabitState()
 void saveHabitState()
 {
     if (!ensureHabitsDir()) return;
-    FILE* f = fopen(HABIT_STATE_FILE, "wb");
+    const auto temp = std::string(HABIT_STATE_FILE) + ".NEW";
+    FILE* f = fopen(temp.c_str(), "wb");
     if (!f) return;
     fprintf(f, "%d\n", habit_day);
-    flushAndClose(f);
+    if (flushAndClose(f)) abvx::commitStagedFile(HABIT_STATE_FILE, temp.c_str());
 }
 
 void loadHabitLogForDay()
@@ -1719,11 +1751,7 @@ void saveHabitLogForDay()
         unlink(HABIT_LOG_TMP_FILE);
         return;
     }
-    if (rename(HABIT_LOG_TMP_FILE, HABIT_LOG_FILE) != 0) {
-        // FATFS may not replace an existing target atomically.
-        unlink(HABIT_LOG_FILE);
-        if (rename(HABIT_LOG_TMP_FILE, HABIT_LOG_FILE) != 0) unlink(HABIT_LOG_TMP_FILE);
-    }
+    abvx::commitStagedFile(HABIT_LOG_FILE, HABIT_LOG_TMP_FILE);
 }
 
 void scanHabits()
@@ -1849,15 +1877,7 @@ bool renameHabit(const std::string& id, const std::string& title, std::string* e
         if (err) *err = found ? "write" : "not found";
         return false;
     }
-    if (rename(tmp_path.c_str(), HABITS_FILE) != 0) {
-        unlink(HABITS_FILE);
-        if (rename(tmp_path.c_str(), HABITS_FILE) != 0) {
-            unlink(tmp_path.c_str());
-            if (err) *err = "replace";
-            return false;
-        }
-    }
-    return true;
+    return abvx::commitStagedFile(HABITS_FILE, tmp_path.c_str(), err);
 }
 
 bool disableHabit(const std::string& id, std::string* err = nullptr)
@@ -1878,7 +1898,8 @@ bool disableHabit(const std::string& id, std::string* err = nullptr)
         lines.push_back(s + "\n");
     }
     fclose(in);
-    FILE* out = fopen(HABITS_FILE, "wb");
+    const auto staged = std::string(HABITS_FILE) + ".NEW";
+    FILE* out = fopen(staged.c_str(), "wb");
     if (!out) {
         if (err) {
             *err = "open ";
@@ -1887,7 +1908,7 @@ bool disableHabit(const std::string& id, std::string* err = nullptr)
         return false;
     }
     for (const auto& s : lines) fputs(s.c_str(), out);
-    return flushAndClose(out);
+    return flushAndClose(out) && abvx::commitStagedFile(HABITS_FILE, staged.c_str(), err);
 }
 
 bool restoreAllHabits(std::string* err = nullptr)
@@ -1928,15 +1949,7 @@ bool restoreAllHabits(std::string* err = nullptr)
         if (err) *err = "write";
         return false;
     }
-    if (rename(tmp_path.c_str(), HABITS_FILE) != 0) {
-        unlink(HABITS_FILE);
-        if (rename(tmp_path.c_str(), HABITS_FILE) != 0) {
-            unlink(tmp_path.c_str());
-            if (err) *err = "replace";
-            return false;
-        }
-    }
-    return true;
+    return abvx::commitStagedFile(HABITS_FILE, tmp_path.c_str(), err);
 }
 
 int habitDoneCount(const std::string& id, int start_day, int end_day)
@@ -2397,11 +2410,11 @@ void saveReaderBookmark()
     if (active_book_name.empty()) return;
     last_reader_book = active_book_name;
     if (reader_streaming) {
-        reader_stream_bookmarks[active_book_name] = reader_stream_offset;
+        reader_stream_bookmarks[bookmarkKey(active_book_name)] = reader_stream_offset;
         return;
     }
     if (reader_lines.empty()) return;
-    reader_bookmarks[active_book_name] = clampReaderLine(currentReaderLineForBookmark());
+    reader_bookmarks[bookmarkKey(active_book_name)] = clampReaderLine(currentReaderLineForBookmark());
 }
 
 bool loadSelectedBook(std::string* err = nullptr)
@@ -2430,7 +2443,7 @@ bool loadSelectedBook(std::string* err = nullptr)
         reader_lines.clear();
         reader_words.clear();
         active_book_name = books[selected_book];
-        auto stream_bmk = reader_stream_bookmarks.find(active_book_name);
+        auto stream_bmk = reader_stream_bookmarks.find(bookmarkKey(active_book_name));
         if (stream_bmk != reader_stream_bookmarks.end() && stream_bmk->second < reader_stream_file_size) {
             reader_stream_offset = stream_bmk->second;
         }
@@ -2445,7 +2458,7 @@ bool loadSelectedBook(std::string* err = nullptr)
     last_reader_book = active_book_name;
     reader_opened_this_session = true;
     if (!reader_streaming) {
-        auto it = reader_bookmarks.find(active_book_name);
+        auto it = reader_bookmarks.find(bookmarkKey(active_book_name));
         if (it != reader_bookmarks.end()) reader_scroll = clampReaderLine(it->second);
     }
     saveReaderState();
@@ -2623,66 +2636,15 @@ bool loadRawNoteForEdit(std::string* err = nullptr)
         if (err) *err = "no note";
         return false;
     }
-    FILE* f = fopen(path.c_str(), "rb");
-    if (!f) {
-        if (err) {
-            *err = "open: ";
-            *err += std::strerror(errno);
-        }
-        return false;
-    }
-    std::string body;
-    char buf[128];
-    while (size_t n = fread(buf, 1, sizeof(buf), f)) {
-        if (body.size() + n > 512) {
-            n = 512 - body.size();
-        }
-        body.append(buf, n);
-        if (body.size() >= 512) break;
-    }
-    fclose(f);
-    while (!body.empty() && (body.back() == '\n' || body.back() == '\r')) body.pop_back();
-    active_note_name = notes[notes_cursor - 1];
-    if (containsCyrillic(body)) {
-        if (err) *err = "Cyrillic view only";
-        return false;
-    }
-    note_input = body;
+    if (!note_store::editable(path, note_original, err)) return false;
+    note_input = note_original;
     note_edit_existing = true;
     return true;
 }
 
 bool saveExistingNote(std::string* err = nullptr)
 {
-    std::string path = selectedNotePath();
-    if (path.empty()) {
-        if (err) *err = "no note";
-        return false;
-    }
-    FILE* f = fopen(path.c_str(), "wb");
-    if (!f) {
-        if (err) {
-            *err = "open ";
-            *err += std::strerror(errno);
-            *err += " ";
-            *err += active_note_name;
-        }
-        return false;
-    }
-    std::string body = noteTextForSave();
-    body += "\n";
-    size_t n = fwrite(body.data(), 1, body.size(), f);
-    bool ok = n == body.size();
-    if (!flushAndClose(f)) ok = false;
-    if (!ok) {
-        if (err) {
-            *err = "write ";
-            *err += std::strerror(errno);
-            *err += " ";
-            *err += active_note_name;
-        }
-        return false;
-    }
+    if (!note_store::replace(selectedNotePath(), note_original, note_input, err)) return false;
     last_note_name = active_note_name;
     scanNotes();
     return true;
@@ -2763,9 +2725,8 @@ uint32_t speedIntervalMs()
     return std::max<uint32_t>(120, static_cast<uint32_t>(60000UL * speedStepWords() / speed_wpm));
 }
 
-void loadMusicIndex()
+void loadMusicIndex(const std::vector<std::string>& page)
 {
-    music_titles.clear();
     FILE* f = fopen(MUSIC_INDEX_FILE, "rb");
     if (!f) return;
     char line[192];
@@ -2774,8 +2735,9 @@ void loadMusicIndex()
         while (!s.empty() && (s.back() == '\n' || s.back() == '\r')) s.pop_back();
         size_t sep = s.find('|');
         if (sep == std::string::npos || sep == 0 || sep + 1 >= s.size()) continue;
+        if (!std::binary_search(page.begin(), page.end(), s.substr(0, sep))) continue;
         music_titles[s.substr(0, sep)] = s.substr(sep + 1);
-        if (music_titles.size() >= MAX_STATE_RECORDS) break;
+
     }
     fclose(f);
 }
@@ -2937,11 +2899,12 @@ void scanMusic()
     music_scan_status = "FAT SCAN";
     music_raw_entries = 0;
     music_mp3_entries = 0;
-    loadMusicIndex();
+    music_titles.clear();
     music_physical_names.clear();
     std::vector<std::string> next_tracks;
     next_tracks.reserve(32);
     auto collectMusicDir = [&]() {
+        music_page.more = false;
         FF_DIR fat_dir = {};
         FILINFO info = {};
         FRESULT result = f_opendir(&fat_dir, "0:/music");
@@ -2956,7 +2919,10 @@ void scanMusic()
             // exposed through a FAT short alias (for example WTHE~300.MP3).
             // They are commonly 4096 bytes and contain no MPEG frames.
             if ((info.fattrib & (AM_DIR | AM_HID | AM_SYS)) || info.fsize < 8192) continue;
-            ++music_mp3_entries;
+            if (!music_page.include(music_mp3_entries++, MAX_LIST_ENTRIES)) {
+                if (music_page.more) break;
+                continue;
+            }
             // Keep only the stable FAT short alias in the playback path. The
             // long UTF-8 name is display metadata and never reaches stat/fopen.
             next_tracks.push_back(storage_name);
@@ -2964,7 +2930,7 @@ void scanMusic()
             if (display_name != storage_name && music_titles.find(storage_name) == music_titles.end()) {
                 music_titles[storage_name] = display_name;
             }
-            if (next_tracks.size() >= MAX_LIST_ENTRIES) break;
+
         }
         f_closedir(&fat_dir);
         return result;
@@ -2980,6 +2946,9 @@ void scanMusic()
             fatfs_result = collectMusicDir();
         }
     }
+    if (next_tracks.empty() && music_page.number) { music_page = {}; scanMusic(); return; }
+    std::sort(next_tracks.begin(), next_tracks.end());
+    loadMusicIndex(next_tracks);
     std::sort(next_tracks.begin(), next_tracks.end(), [](const std::string& a, const std::string& b) {
         return sortKey(musicDisplayName(a)) < sortKey(musicDisplayName(b));
     });
@@ -3163,6 +3132,9 @@ void applyVolume()
     if (volume_mode == VolumeMode::Mute || sound_mode == SoundMode::Off) vol = 0;
     else if (volume_mode == VolumeMode::Loud) vol = 255;
     M5.Speaker.setVolume(vol);
+#ifdef POCKET_EMULATOR_MEDIA
+    emulator_media::volume(vol);
+#endif
 }
 
 const char* volumeName()
@@ -3174,6 +3146,9 @@ const char* volumeName()
 
 void stopPlayback()
 {
+#ifdef POCKET_EMULATOR_MEDIA
+    emulator_media::stop();
+#endif
     playing = false;
     music_autostart_pending = false;
     M5.Speaker.stop();
@@ -3363,11 +3338,17 @@ bool startPlaybackOnce(std::string* err = nullptr)
         stopPlayback();
         return false;
     }
+#ifndef POCKET_EMULATOR_MEDIA
     M5.Mic.end();
     M5.Speaker.begin();
+#endif
     applyVolume();
     decoded_chunks = 1;
+#ifdef POCKET_EMULATOR_MEDIA
+    emulator_media::play(path.c_str());
+#else
     M5.Speaker.playRaw(pcm_chunk.data(), pcm_chunk.size(), pcm_rate, false);
+#endif
     playback_decode_after_ms = M5.millis() + 100;
     screen = Screen::MusicPlaying;
     dirty = true;
@@ -3546,6 +3527,10 @@ bool decodeChunk(std::string* err = nullptr)
 
 void updateAudio()
 {
+#ifdef POCKET_EMULATOR_MEDIA
+    // Host sample clock/output; guest owns selection, decoder validation and UI.
+    return;
+#endif
     if (!playing) return;
     if (M5.millis() < playback_decode_after_ms) return;
     std::string err;
@@ -4676,7 +4661,8 @@ void drawMusicList()
     canvas.setTextSize(1);
     canvas.setTextColor(uiAccent(), uiBg());
     canvas.setCursor(160, 14);
-    canvas.printf("SHUF:%s", shuffle_on ? "ON" : "OFF");
+    if (music_page.number || music_page.more) canvas.printf("P/N %u", unsigned(music_page.number+1));
+    else canvas.printf("SHUF:%s", shuffle_on ? "ON" : "OFF");
     canvas.setTextSize(2);
     if (tracks.empty()) {
         canvas.setCursor(8, 42);
@@ -5066,6 +5052,7 @@ void drawMusicUtf8Line(int x, int y, const std::string& text, int max_cols,
 
 void drawTextLineSmart(int x, int y, const std::string& text)
 {
+    canvas.setCursor(x, y);
     if (containsCyrillic(text)) {
         drawMixedTextLine(x, y, text, 2);
     } else {
@@ -5325,7 +5312,8 @@ void drawReaderList()
     canvas.setTextSize(1);
     canvas.setTextColor(uiAccent(), uiBg());
     canvas.setCursor(166, 14);
-    canvas.print("TXT");
+    if (book_page.number || book_page.more) canvas.printf("P/N %u", unsigned(book_page.number+1));
+    else canvas.print("TXT");
     canvas.setTextSize(2);
     if (books.empty()) {
         canvas.setCursor(8, 42);
@@ -5345,7 +5333,7 @@ void drawReaderList()
             canvas.setTextColor(i == selected_book ? uiBg() : uiFg(), i == selected_book ? uiFg() : uiBg());
             std::string label = bookDisplayName(books[i]);
             if (i == selected_book) label = reader_catalog::marquee(label, 12, M5.millis() - book_marquee_started_ms);
-            const bool bookmarked = reader_bookmarks.count(books[i]) || reader_stream_bookmarks.count(books[i]);
+            const bool bookmarked = reader_bookmarks.count(bookmarkKey(books[i])) || reader_stream_bookmarks.count(bookmarkKey(books[i]));
             canvas.printf("%c%c%.12s", i == selected_book ? '>' : ' ', bookmarked ? '*' : ' ', label.c_str());
         }
     }
@@ -5786,6 +5774,7 @@ bool openFileEntry(const FileEntry& e, std::string* err = nullptr)
             return true;
         }
         if (!loadTextFile(e.path, e.name, err)) return false;
+        note_origin = Screen::FilesList;
         screen = e.path.rfind(std::string(NOTES_DIR) + "/", 0) == 0 ? Screen::NotesView : Screen::ReaderView;
         return true;
     }
@@ -7661,6 +7650,9 @@ void drawMessage()
 
 void drawIfDirty()
 {
+#ifdef POCKET_EMULATOR_MEDIA
+    emulator_media::ui(static_cast<unsigned>(screen), launcher_index, display_off);
+#endif
     if (!dirty || display_off) return;
     const bool portrait = screen == Screen::Games && games::portrait();
     const int width = portrait ? SCREEN_H : SCREEN_W;
@@ -7928,6 +7920,7 @@ bool openInboxEvent(std::string* err = nullptr)
         if (!loadSelectedNote(err)) return false;
         last_note_name = active_note_name;
         last_resume_target = ResumeTarget::Notes;
+        note_origin = Screen::InboxDetail;
         screen = Screen::NotesView;
         return true;
     }
@@ -8074,6 +8067,13 @@ void handleKey(KeyEvent ev)
     }
 
     if (screen == Screen::MusicList) {
+        if (!playing && music_page.move(shortcutChar(ev))) {
+            scanMusic();
+            selected_track = 0;
+            dirty = true;
+            blockInput(250);
+            return;
+        }
         if (shortcutChar(ev) == 'j' && journey.active()) {
             journey_notice.clear();
             screen = Screen::GnssLab;
@@ -8165,6 +8165,13 @@ void handleKey(KeyEvent ev)
     }
 
     if (screen == Screen::ReaderList) {
+        if (!playing && book_page.move(shortcutChar(ev))) {
+            scanBooks();
+            selected_book = 0;
+            dirty = true;
+            blockInput(250);
+            return;
+        }
         if (ev.key == Key::Up && !books.empty()) selected_book = std::max(0, selected_book - 1);
         else if (ev.key == Key::Down && !books.empty()) selected_book = std::min(static_cast<int>(books.size()) - 1, selected_book + 1);
         else if (ev.key == Key::Left && !books.empty()) selected_book = std::max(0, selected_book - 4);
@@ -8314,6 +8321,7 @@ void handleKey(KeyEvent ev)
                 std::string err;
                 if (loadSelectedNote(&err)) {
                     last_note_name = active_note_name;
+                    note_origin = Screen::NotesList;
                     screen = Screen::NotesView;
                     blockInput(300);
                 } else {
@@ -8333,21 +8341,21 @@ void handleKey(KeyEvent ev)
 
     if (screen == Screen::NotesView) {
         const int max_scroll = std::max(0, static_cast<int>(reader_lines.size()) - READER_LINES_PER_PAGE);
-        if (ev.key == Key::Up) { reader_scroll = std::max(0, reader_scroll - 1); saveReaderBookmark(); }
-        else if (ev.key == Key::Down) { reader_scroll = std::min(max_scroll, reader_scroll + 1); saveReaderBookmark(); }
-        else if (ev.key == Key::Left) { reader_scroll = std::max(0, reader_scroll - READER_LINES_PER_PAGE); saveReaderBookmark(); }
-        else if (ev.key == Key::Right) { reader_scroll = std::min(max_scroll, reader_scroll + READER_LINES_PER_PAGE); saveReaderBookmark(); }
+        if (ev.key == Key::Up) { reader_scroll = std::max(0, reader_scroll - 1); }
+        else if (ev.key == Key::Down) { reader_scroll = std::min(max_scroll, reader_scroll + 1); }
+        else if (ev.key == Key::Left) { reader_scroll = std::max(0, reader_scroll - READER_LINES_PER_PAGE); }
+        else if (ev.key == Key::Right) { reader_scroll = std::min(max_scroll, reader_scroll + READER_LINES_PER_PAGE); }
         else if (ev.key == Key::One) {
             std::string err;
-            if (loadRawNoteForEdit(&err)) {
+            if (note_origin != Screen::FilesList && loadRawNoteForEdit(&err)) {
                 screen = Screen::NotesEdit;
                 blockInput(300);
             } else {
-                showMessage("Edit failed", err.empty() ? "open" : err, MessageReturn::Notes);
+                showMessage("Edit failed", err.empty() ? "View only" : err, note_origin == Screen::FilesList ? MessageReturn::Files : MessageReturn::Notes);
             }
         }
         else if (ev.key == Key::Home || ev.key == Key::Back) {
-            screen = Screen::MusicList;
+            screen = note_origin;
             blockInput(250);
         }
         dirty = true;
@@ -8366,9 +8374,9 @@ void handleKey(KeyEvent ev)
                     appendInboxEvent(note_edit_existing ? "NOTE EDIT" : "NOTE", note_edit_existing ? active_note_name : name);
                     showMessage("Note saved", note_edit_existing ? active_note_name : name, MessageReturn::Notes);
                 } else {
-                    showMessage("Save failed", err.empty() ? "write" : err, MessageReturn::Notes);
+                    showMessage("Save failed", err.empty() ? "write" : err, MessageReturn::RetryNote);
                 }
-                note_edit_existing = false;
+                if (ok) note_edit_existing = false;
             }
             blockInput(400);
         } else if (ev.key == Key::Backspace) {
@@ -8938,7 +8946,8 @@ void handleKey(KeyEvent ev)
         if (ev.key == Key::Home || ev.key == Key::Back || ev.key == Key::Ok) {
             const MessageReturn target = message_return;
             message_return = MessageReturn::Launcher;
-            if (target == MessageReturn::Music) screen = Screen::MusicList;
+            if (target == MessageReturn::RetryNote) screen = Screen::NotesEdit;
+            else if (target == MessageReturn::Music) screen = Screen::MusicList;
             else if (target == MessageReturn::Notes) { scanNotes(); screen = Screen::NotesList; }
             else if (target == MessageReturn::Files) screen = Screen::FilesList;
             else if (target == MessageReturn::Recorder) { scanRecordings(); screen = Screen::RecorderList; }

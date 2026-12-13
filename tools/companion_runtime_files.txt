@@ -16,3 +16,4 @@ plaud_ui/plaud_scene.js
 plaud_ui/plaud-wordmark.png
 plaud_ui/BRANDING.md
 mac/PlaudMic.swift
+virtual_card.py

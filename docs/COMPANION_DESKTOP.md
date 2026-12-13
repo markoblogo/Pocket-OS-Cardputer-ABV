@@ -79,4 +79,13 @@ and [PLAUD guide](PLAUD_LINK.md); it does not contain generated models or QEMU/R
 Manual transcript/summary and Cardputer session TXT import are implemented. The
 read-only MCP transport is fixture-tested; live account mapping and real microphone
 acceptance are pending. It does not remotely start the physical PLAUD. Physical
-flashing, account activation and Framewright handoff require a separate owner command.
+flashing and account activation require a separate owner command. The private
+`cardputer-plaud-capture-20261205` handoff is authorized separately; see
+[Framewright scope](FRAMEWRIGHT.md).
+
+## English review interface
+
+All application controls, statuses and native dialogs are English. Book, note and
+transcript contents may retain Cyrillic. `ABVX_SD_ROOT` supports an explicitly
+selected synthetic directory for native-app capture; it is not a connected-card
+claim. See [local media and capture](EMULATOR_MEDIA.md).

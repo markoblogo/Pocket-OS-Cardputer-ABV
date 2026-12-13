@@ -58,7 +58,7 @@ used. Existing take directories are rejected instead of overwritten.
 Outputs: `source.webm`, source receipt, before/after device PNGs and a browser
 report. The source receipt binds the firmware inputs, 3D model hash, scheduled
 and acknowledged commands, observed key events and actual duration. Key highlights
-have a 150 ms minimum for legibility; physical travel/timing is illustrative.
+have a 450 ms minimum for legibility; physical travel/timing is illustrative.
 Convert the source for editing with your existing FFmpeg:
 
 ```sh
@@ -70,13 +70,13 @@ The editable `.blend` and portable `.glb` are geometry assets. Live LCD and key
 animation are supplied by the emulator viewer; they are not baked into the static
 Blender file. To film another angle, select it in the viewer and capture again.
 
-## Handoff status
+## Handoff scope
 
-Prepared materials remain in Pocket OS. Transfer into Framewright is deferred
-until the owner's explicit command; do not start its pipeline or alter a running
-production. The capture interface also supports a future full-project overview
-as several short live takes, if Framewright requests it. That overview is not
-included in the current Games-only clip.
+The owner has authorized the private 5 December review-source packet
+`cardputer-plaud-capture-20261205`. This supersedes earlier transfer deferrals only
+for that packet. Pocket OS retains source/runtime ownership; Framewright reviews
+actual clips before acceptance and performs later narration/editing. No public
+publication, release or account activation is authorized by source transfer.
 
 ## Acceptance
 
@@ -109,4 +109,16 @@ Launcher were inspected in decoded frames. This is emulator evidence only.
 Its capture burns provenance labels into the 1080p movie; PLAUD is functional
 simulation while the ADV screen remains actual emulated firmware. Local video
 preparation does not authorize transfer into Framewright or mutation of a running
-production. That handoff remains deferred until the owner requests it.
+production. The bounded 5 December review-source handoff is now owner-authorized; public release remains separate.
+
+## Owner-authorized full review packet — 2026-12-05
+
+The owner has now authorized the bounded private transfer
+`cardputer-plaud-capture-20261205`: all principal Cardputer/PLAUD/Companion surfaces,
+real button reactions and synthetic workflow results. Earlier handoff deferrals
+remain historical. The receiving project reviews actual files and decides
+acceptance; source delivery is not M6/REL-D acceptance or publication.
+
+Use English controls and retain Cyrillic only inside demonstrated content.
+[Media adapter and capture assertions](EMULATOR_MEDIA.md) distinguish guest
+execution, host audio output, synthetic PLAUD capture and unqualified hardware.

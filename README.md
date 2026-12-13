@@ -12,7 +12,7 @@ Built for the **M5Stack Cardputer ADV**, its 240x135 display and 8 MB flash,
 without PSRAM. Media stays on your SD; the Mac Companion prepares files and
 exports internal recordings. Everyday use works without an AI service.
 
-[Download rc4](https://github.com/markoblogo/Pocket-OS-Cardputer-ABV/releases/tag/v0.3.0-rc4) ·
+[Download rc5](https://github.com/markoblogo/Pocket-OS-Cardputer-ABV/releases/tag/v0.3.0-rc5) ·
 [Install / upgrade](docs/INSTALL.md) · [Mac Companion](docs/COMPANION_DESKTOP.md) ·
 [Games controls](docs/GAMES.md)
 
@@ -23,7 +23,7 @@ PLAUD transcript exports passed manual Companion import, display, deduplication
 and export checks. **Summary was not requested.**
 [Evidence and limits](docs/FIELD_STATUS_2026-12-07.md).
 
-> **0.3.0-rc4 is a release candidate.** Software checks and hardware observations
+> **0.3.0-rc5 is a release candidate.** Software checks and hardware observations
 > are tracked separately. GPS development is paused: the tested CAP responds on
 > I2C but supplies no GNSS UART data. Music, Reader and Games do not require GPS.
 
@@ -116,13 +116,19 @@ SD, Wi-Fi/GNSS, accurate battery behaviour and firmware audio are not qualified.
 The Mac audio-output indicator and headphone-cable visual do not create an audio
 stream. QEMU/ROM and model weights are not bundled in the source kit.
 
-### In development: PLAUD Link
+### Large libraries
 
-Source development after rc4 adds an optional black Note Pro functional simulator,
+Use **N / P** for next / previous groups of 256 in READ and the stopped music
+list. Companion verifies file contents and skips unchanged payloads. A book
+with unchanged text keeps its bookmark across filename changes once indexed
+and opened with rc5. Back up the SD before migration.
+
+### PLAUD Link
+
+The rc5 release candidate includes an optional black Note Pro functional simulator,
 standalone/joint 3D scenes, local Companion sessions and screencast capture.
 The PLAUD Launcher mode captures notes/time markers for import into Companion.
-Physical PLAUD and account integration remain unverified; this is not included
-in the published rc4 assets. [Preparation and limits](docs/PLAUD_LINK.md).
+Two real transcript exports were imported manually. Direct control and cloud sync remain unverified. [Preparation and limits](docs/PLAUD_LINK.md).
 
 ![PLAUD Studio with the Cardputer PLAUD mode](docs/media/plaud-studio.png)
 
@@ -164,9 +170,16 @@ licenses; see [third-party notices](docs/THIRD_PARTY_NOTICES.md).
 <!-- ABVX:ECOSYSTEM:BEGIN -->
 ## ABVX ecosystem
 
-- [YTMamp](https://github.com/markoblogo/YTMamp/releases/latest) — Controls YTMamp through the versioned, token-protected cast API and checks the shared contract in CI. Current release: `v0.32.4`.
+- [TONFELD](https://github.com/markoblogo/TONFELD/releases/latest) — Controls TONFELD through the versioned, token-protected cast API and checks the shared contract in CI. Current release: `v0.32.4`.
 - [AGENTS.md_generator](https://agentsmd.abvx.xyz/) — Keeps repository guidance and machine-readable context current. Current release: `v0.5.1`.
 - [abvx-agent-skills](https://abvx.xyz/work/abvx-agent-skills) — Uses shared, reviewable agent capabilities during maintenance. Current release: `v0.16.1`.
 
 _This block is generated from the reviewed ABVX ecosystem registry._
 <!-- ABVX:ECOSYSTEM:END -->
+
+### Desktop review media (source development)
+
+Companion and Studio controls are English. The optional [local media adapter](docs/EMULATOR_MEDIA.md)
+prepares the same music/book source folders into a disposable virtual FAT card,
+so the guest Reader and player controls can be demonstrated. MP3 output is hosted
+by the Mac; physical SD/I2S, GNSS and RF qualification remain separate. Use the source checkout for Studio and emulator tooling.

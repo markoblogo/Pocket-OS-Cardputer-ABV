@@ -1,0 +1,5 @@
+pyfatfs==1.1.0
+fs==2.4.16
+setuptools==80.10.2
+appdirs==1.4.4
+six==1.17.0

@@ -9,6 +9,53 @@
 extern void qemu_picsimlab_register_callbacks(void *);
 extern void qemu_picsimlab_set_pin(int, int);
 
+/* Emulator-only sector mailbox; the guest cannot choose host paths. */
+#include "exec/address-spaces.h"
+#include "exec/memory.h"
+#include <fcntl.h>
+#include <unistd.h>
+static int pocket_sd_fd=-1;
+static uint32_t pocket_sd_count,pocket_sd_sector,pocket_sd_error;
+static uint8_t pocket_sd_buffer[512];
+static char pocket_music_name[64];
+static unsigned pocket_music_playing,pocket_music_volume=180;
+static uint32_t pocket_ui_screen=0xffffffff,pocket_ui_launcher;
+static MemoryRegion pocket_sd_region;
+static uint64_t pocket_sd_read(void* opaque,hwaddr at,unsigned size){
+ if(at==0)return pocket_sd_fd>=0?0x504f434b:0;
+ if(at==4)return pocket_sd_count;if(at==8)return pocket_sd_sector;if(at==16)return pocket_sd_error;
+ if(at>=0x100&&at+size<=0x300)return ldl_le_p(pocket_sd_buffer+at-0x100);
+ return 0;
+}
+static void pocket_sd_write(void* opaque,hwaddr at,uint64_t value,unsigned size){
+ if(at>=0x100&&at+size<=0x300){stl_le_p(pocket_sd_buffer+at-0x100,value);return;}
+ if(at==20){pocket_ui_screen=value;return;}if(at==24){pocket_ui_launcher=value;return;}
+ if(at==8){pocket_sd_sector=value;return;}if(at!=12)return;
+ if(value==4){
+  bool valid=false;
+  for(unsigned i=0;i<64;i++){unsigned char c=pocket_sd_buffer[i];if(!c){valid=i>0;break;}if(!g_ascii_isalnum(c)&&c!='_'&&c!='-'&&c!='.')break;}
+  if(valid){memcpy(pocket_music_name,pocket_sd_buffer,63);pocket_music_name[63]=0;pocket_music_playing=1;}return;
+ }
+ if(value==5){pocket_music_volume=MIN(pocket_sd_sector,255);return;}
+ if(value==6){pocket_music_playing=0;return;}
+ pocket_sd_error=1;if(pocket_sd_fd<0)return;
+ if(value==3){pocket_sd_error=fsync(pocket_sd_fd)!=0;return;}
+ if(pocket_sd_sector>=pocket_sd_count)return;
+ off_t offset=(off_t)pocket_sd_sector*512;
+ if(value==1)pocket_sd_error=pread(pocket_sd_fd,pocket_sd_buffer,512,offset)!=512;
+ else if(value==2)pocket_sd_error=pwrite(pocket_sd_fd,pocket_sd_buffer,512,offset)!=512;
+}
+static const MemoryRegionOps pocket_sd_ops={.read=pocket_sd_read,.write=pocket_sd_write,.endianness=DEVICE_LITTLE_ENDIAN,.valid={.min_access_size=4,.max_access_size=4},.impl={.min_access_size=4,.max_access_size=4}};
+static void pocket_media_prepare(void){
+ const char* image=getenv("POCKET_SD_IMAGE");if(!image)return;
+ pocket_sd_fd=open(image,O_RDWR|O_NOFOLLOW);if(pocket_sd_fd<0)return;
+ off_t size=lseek(pocket_sd_fd,0,SEEK_END);
+ if(size<1024*1024||size%512||size>1024LL*1024*1024){close(pocket_sd_fd);pocket_sd_fd=-1;return;}
+ pocket_sd_count=size/512;
+ memory_region_init_io(&pocket_sd_region,NULL,&pocket_sd_ops,NULL,"pocket.virtual-sd",0x1000);
+ memory_region_add_subregion(get_system_memory(),0x600f0000,&pocket_sd_region);
+}
+
 static const char *pocket_dir;
 static short pocket_pins[50];
 static uint8_t pocket_gpio[49];
@@ -187,8 +234,8 @@ static void pocket_tick(void *opaque)
     snprintf(tmp, sizeof(tmp), "%s/state.tmp", pocket_dir);
     FILE *state = fopen(tmp, "w");
     if (state) {
-        fprintf(state, "{\"frames\":%lu,\"spi_bytes\":%lu,\"key_events\":%lu,\"go_sampled_clicks\":%lu,\"madctl\":%u,\"window\":[%u,%u,%u,%u],\"keys\":[",
-            pocket_frames, pocket_spi_bytes, pocket_keys, pocket_go_sampled_clicks, pocket_madctl,
+        fprintf(state, "{\"ui_screen\":%u,\"ui_launcher_index\":%u,\"frames\":%lu,\"spi_bytes\":%lu,\"key_events\":%lu,\"go_sampled_clicks\":%lu,\"madctl\":%u,\"window\":[%u,%u,%u,%u],\"keys\":[",
+            pocket_ui_screen,pocket_ui_launcher,pocket_frames, pocket_spi_bytes, pocket_keys, pocket_go_sampled_clicks, pocket_madctl,
             pocket_x0, pocket_y0, pocket_x1, pocket_y1);
         unsigned start = pocket_delivered > 32 ? pocket_delivered - 32 : 0;
         for (unsigned n = start; n < pocket_delivered; n++) {
@@ -197,7 +244,7 @@ static void pocket_tick(void *opaque)
                 n > start ? "," : "", pocket_events[slot].seq, pocket_events[slot].row,
                 pocket_events[slot].col, pocket_events[slot].down, pocket_events[slot].at);
         }
-        fprintf(state, "]}\n");
+        fprintf(state, "],\"music\":{\"playing\":%u,\"volume\":%u,\"file\":\"%s\",\"source\":\"host_media_output\"}}\n",pocket_music_playing,pocket_music_volume,pocket_music_name);
         fclose(state);
         rename(tmp, path);
     }
@@ -228,6 +275,7 @@ static void pocket_prepare(void)
 
 static void pocket_start(void)
 {
+    pocket_media_prepare();
     if (!pocket_dir) return;
     qemu_picsimlab_set_pin(1, 1); /* BtnG0 released */
     qemu_picsimlab_set_pin(9, 1); /* ADV I2C pull-ups */
@@ -306,4 +354,21 @@ static void pocket_input_selftest(void)
     g_assert_cmpint(pocket_go_seen, >, 0);
     pocket_go_down = false;
     puts("KEYBOARD_56_GPIO_GO_PASS");
+}
+
+static void pocket_storage_selftest(void)
+{
+    pocket_media_prepare();
+    g_assert_cmphex(pocket_sd_read(NULL,0,4),==,0x504f434b);
+    uint8_t original[512];
+    pocket_sd_write(NULL,8,0,4);pocket_sd_write(NULL,12,1,4);
+    g_assert_cmpuint(pocket_sd_error,==,0);memcpy(original,pocket_sd_buffer,512);
+    memset(pocket_sd_buffer,0x5a,512);pocket_sd_write(NULL,12,2,4);
+    memset(pocket_sd_buffer,0,512);pocket_sd_write(NULL,12,1,4);
+    g_assert_cmpuint(pocket_sd_buffer[0],==,0x5a);
+    g_assert_cmpuint(pocket_sd_buffer[511],==,0x5a);
+    pocket_sd_write(NULL,8,pocket_sd_count,4);pocket_sd_write(NULL,12,1,4);
+    g_assert_cmpuint(pocket_sd_error,==,1);
+    memcpy(pocket_sd_buffer,original,512);pocket_sd_write(NULL,8,0,4);pocket_sd_write(NULL,12,2,4);pocket_sd_write(NULL,12,3,4);
+    puts("VIRTUAL_FAT_SECTOR_READ_WRITE_BOUNDS_PASS");
 }

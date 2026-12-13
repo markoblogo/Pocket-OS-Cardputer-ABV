@@ -15,6 +15,32 @@ class FakeMic:
     def stop(self):return demo_wav(.1)
 
 class PlaudTest(unittest.TestCase):
+    def test_synthetic_speech_fixture_and_verified_playback(self):
+        fixture=self.root/'speech.wav'
+        fixture.write_bytes(demo_wav(3))
+        self.link=PlaudLink(self.root/'session',demo_audio=fixture)
+        self.ready();self.op('capture',action='start')
+        self.link.started-=1
+        result=self.op('capture',action='stop')
+        payload,kind=self.link.read_artifact(result['artifactId'])
+        self.assertEqual(kind,'audio/wav')
+        with wave.open(io.BytesIO(payload)) as wav:
+            self.assertGreaterEqual(wav.getnframes(),16000)
+            self.assertLess(wav.getnframes(),48000)
+        artifact=self.link.data['artifacts'][result['artifactId']]
+        (self.link.root/artifact['file']).write_bytes(b'changed')
+        with self.assertRaisesRegex(LinkError,'verification failed'):
+            self.link.read_artifact(result['artifactId'])
+        with self.assertRaisesRegex(LinkError,'Unknown artifact'):
+            self.link.read_artifact('../../private')
+
+    def test_fixture_rejects_non_mono_wave(self):
+        fixture=self.root/'stereo.wav'
+        with wave.open(str(fixture),'wb') as wav:
+            wav.setparams((2,2,16000,0,'NONE','not compressed'));wav.writeframes(b'\0'*400)
+        with self.assertRaisesRegex(LinkError,'mono'):
+            PlaudLink(self.root/'session',demo_audio=fixture)
+
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.root=Path(self.temp.name);self.link=PlaudLink(self.root,FakeMic());self.i=0
     def tearDown(self):self.temp.cleanup()

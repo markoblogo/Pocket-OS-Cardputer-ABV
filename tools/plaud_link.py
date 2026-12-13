@@ -47,10 +47,20 @@ def demo_wav(seconds):
 
 
 class PlaudLink:
-    def __init__(self, root, microphone=None):
+    def __init__(self, root, microphone=None, demo_audio=None):
         self.root = Path(root)
         self.lock = threading.RLock()
         self.microphone = microphone
+        self.demo_audio = None
+        if demo_audio:
+            path = Path(demo_audio)
+            if not path.is_file() or path.stat().st_size > 10 * 1024 * 1024:
+                raise LinkError('INVALID_ARGUMENT', 'Synthetic WAV fixture must be at most 10 MiB')
+            payload = path.read_bytes()
+            with wave.open(io.BytesIO(payload), 'rb') as wav:
+                if (wav.getnchannels(), wav.getsampwidth(), wav.getframerate(), wav.getcomptype()) != (1, 2, 16000, 'NONE') or wav.getnframes() > 16000 * 90:
+                    raise LinkError('INVALID_ARGUMENT', 'Synthetic WAV must be mono 16-bit 16 kHz, at most 90 seconds')
+                self.demo_audio = wav.readframes(wav.getnframes())
         self.started = None
         self.data = {'version': 1, 'enabled': False, 'seq': 0, 'events': [], 'sessions': {},
                      'artifacts': {}, 'requests': {}, 'capture': None, 'selected_session': None}
@@ -80,6 +90,7 @@ class PlaudLink:
         with self.lock:
             result = copy.deepcopy(self.data)
             result.pop('requests', None)
+            result['fixtureKind'] = 'prerecorded_synthetic_speech' if self.demo_audio is not None else 'tone'
             capture = result.get('capture')
             if capture and capture['state'] == 'recording' and self.started is not None:
                 capture['elapsed'] = round(time.monotonic() - self.started, 2)
@@ -231,10 +242,20 @@ class PlaudLink:
         if action != 'stop':
             raise LinkError('INVALID_ARGUMENT', 'Use start, stop or highlight')
         try:
-            audio = self.microphone.stop() if source == 'mac_microphone' else demo_wav(elapsed)
+            if source == 'mac_microphone':
+                audio = self.microphone.stop()
+            elif self.demo_audio is not None:
+                out = io.BytesIO()
+                with wave.open(out, 'wb') as wav:
+                    wav.setparams((1, 2, 16000, 0, 'NONE', 'not compressed'))
+                    wanted=max(3200,min(16000*90*2,int(elapsed*16000)*2))
+                    wav.writeframes(self.demo_audio[:wanted].ljust(wanted,b'\0'))
+                audio = out.getvalue()
+            else:
+                audio = demo_wav(elapsed)
             aid = self._artifact(audio, 'audio', source, capture['id'])
             self._attach(capture['sessionId'], aid)
-            metadata = json.dumps({'sourceId': source, 'durationSeconds': round(elapsed, 3), 'highlights': capture['highlights'], 'synthetic': source == 'plaud_fixture'}, indent=2)
+            metadata = json.dumps({'sourceId': source, 'durationSeconds': round(elapsed, 3), 'highlights': capture['highlights'], 'synthetic': source == 'plaud_fixture', 'fixtureKind': 'prerecorded_synthetic_speech' if source == 'plaud_fixture' and self.demo_audio is not None else 'tone' if source == 'plaud_fixture' else None}, indent=2)
             mid = self._artifact(metadata.encode(), 'capture_metadata', source, capture['id'])
             self._attach(capture['sessionId'], mid)
         except Exception:
@@ -245,6 +266,19 @@ class PlaudLink:
         capture.update(state='saved', elapsed=round(elapsed, 3), artifactId=aid)
         self._event('capture.saved', source)
         return {'captureId': capture['id'], 'state': 'saved', 'artifactId': aid}
+
+    def read_artifact(self, aid):
+        with self.lock:
+            a = self.data['artifacts'].get(aid)
+            if not a:
+                raise LinkError('INVALID_ARGUMENT', 'Unknown artifact')
+            path = (self.root / a['file']).resolve()
+            if not path.is_relative_to(self.root.resolve()):
+                raise LinkError('RECOVERY_REQUIRED', 'Invalid artifact path')
+            payload = path.read_bytes()
+            if hashlib.sha256(payload).hexdigest() != a['sha256']:
+                raise LinkError('RECOVERY_REQUIRED', 'Artifact verification failed')
+            return payload, 'audio/wav' if a['kind'] == 'audio' else 'text/plain; charset=utf-8'
 
     def export(self, sid):
         with self.lock:

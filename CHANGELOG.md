@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.3.0-rc5 - 2026-12-13
+
+- Protect structured, long and changed notes from accidental overwrite. Stage note, Reader and routine replacements.
+- Retain conflicting backup versions. Verify recovery hashes before republishing a missing SD index.
+- Page through libraries with P/N. Store content IDs in prepared book indexes and migrate filename bookmarks.
+- Separate local PLAUD drafts by session. Include English Companion controls and optional virtual media for emulator review.
+
 - Add a separate PLAUD Launcher mode for session notes/markers, safe SD snapshots, explicit RAM-only fallback and Companion TXT import; no remote physical-recorder control.
 
 - Prepare optional PLAUD Link: black Note Pro 3D functional simulation, independent/joint scenes, local sessions, idempotent capture and verified manual import/export.

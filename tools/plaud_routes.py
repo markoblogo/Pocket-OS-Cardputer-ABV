@@ -5,6 +5,9 @@ import json
 import os
 from pathlib import Path
 import secrets
+import re
+import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -17,6 +20,7 @@ import zipfile
 from plaud_link import LinkError, PlaudLink, atomic
 from plaud_microphone import MacMicrophone
 from plaud_cloud import PlaudMCPClient, PACKAGE
+from virtual_card import notes_from_image
 
 
 class PlaudRoutes:
@@ -28,6 +32,7 @@ class PlaudRoutes:
         self.microphone = MacMicrophone(os.environ.get('ABVX_PLAUD_MIC_HELPER', str(default)))
         self.cloud = PlaudMCPClient()  # No process, login or account access.
         self.process = None
+        self.board_directory = None
         self.films = {}
         self.process_lock = threading.Lock()
         self.link_lock = threading.Lock()
@@ -36,7 +41,8 @@ class PlaudRoutes:
     def link(self):
         with self.link_lock:
             if self._link is None:
-                self._link = PlaudLink(self.backup / 'PlaudLink', self.microphone)
+                self._link = PlaudLink(self.backup / 'PlaudLink', self.microphone,
+                    demo_audio=os.environ.get('ABVX_PLAUD_DEMO_WAV'))
         return self._link
 
     def busy(self):
@@ -81,6 +87,12 @@ class PlaudRoutes:
             elif path=='/api/plaud/cloud':
                 h._json(200,{'ok':True,'state':'NOT_CONNECTED','client':PACKAGE,'capabilities':[],
                     'message':'Official client authorization deferred until physical tests; no account or device accessed'})
+            elif path=='/api/plaud/artifact':
+                aid=urllib.parse.parse_qs(urllib.parse.urlsplit(h.path).query).get('id',[''])[0]
+                data,kind=self.link.read_artifact(aid)
+                self.send(h,data,kind)
+            elif path.startswith('/api/plaud/cardputer/media/'):
+                data,kind=self.proxy('media/'+path.rsplit('/',1)[1]);self.send(h,data,kind)
             elif path in ('/api/plaud/cardputer/state','/api/plaud/cardputer/frame.png'):
                 data,kind=self.proxy(path.rsplit('/',1)[1]);self.send(h,data,kind)
             elif path=='/api/plaud/export':
@@ -101,7 +113,7 @@ class PlaudRoutes:
 
     @staticmethod
     def proxy(route, payload=None):
-        if route not in ('state','frame.png','input','reset'):
+        if route not in ('state','frame.png','input','reset') and not re.fullmatch(r'media/[A-Za-z0-9._-]{1,63}\.mp3',route,re.I):
             raise LinkError('CAPABILITY_UNAVAILABLE','Unsupported Cardputer route')
         data=json.dumps(payload).encode() if payload is not None else None
         req=urllib.request.Request('http://127.0.0.1:17865/'+route,data=data,headers={'Content-Type':'application/json'})
@@ -126,10 +138,17 @@ class PlaudRoutes:
                 return {'state':'already_running','owned':False}
             except LinkError:pass
             work=Path(tempfile.mkdtemp(prefix='pocket-studio-',dir='/tmp'))
+            self.board_directory=work/'board'
+            build=Path(os.environ.get('ABVX_EMULATOR_BUILD',str(self.project/'build'))).resolve()
+            arguments=[sys.executable,str(self.project/'tools/emulator/run.py'),
+                '--qemu',str(qemu),'--rom-dir',str(rom),'--build',str(build),
+                '--output',str(work/'board')]
+            if os.environ.get('ABVX_EMULATOR_SD_IMAGE'):
+                arguments+=['--sd-image',os.environ['ABVX_EMULATOR_SD_IMAGE']]
+            if os.environ.get('ABVX_EMULATOR_MEDIA_ROOT'):
+                arguments+=['--media-root',os.environ['ABVX_EMULATOR_MEDIA_ROOT']]
             with (work/'launcher.log').open('wb') as log:
-                self.process=subprocess.Popen([sys.executable,str(self.project/'tools/emulator/run.py'),
-                    '--qemu',str(qemu),'--rom-dir',str(rom),'--build',str(self.project/'build'),
-                    '--output',str(work/'board')],stdout=log,stderr=log)
+                self.process=subprocess.Popen(arguments,stdout=log,stderr=log)
             return {'state':'starting','owned':True}
 
     def stop_cardputer(self):
@@ -140,6 +159,33 @@ class PlaudRoutes:
                 except subprocess.TimeoutExpired:self.process.kill();self.process.wait()
             self.process=None
             return {'state':'stopped_owned_process','external_process_untouched':True}
+
+    def import_virtual_notes(self, sid):
+        # Only this Companion's owned, disposable virtual image is eligible.
+        with self.process_lock:
+            if not self.process or self.process.poll() is not None or not self.board_directory or not (self.board_directory/'sd.img').is_file():
+                raise LinkError('CAPABILITY_UNAVAILABLE','Start an owned virtual Cardputer with a media image first')
+            if sid not in self.link.snapshot()['sessions']:
+                raise LinkError('SESSION_REQUIRED','Select a Mac session first')
+            with tempfile.TemporaryDirectory(prefix='pocket-note-snapshot-') as work:
+                with socket.socket(socket.AF_UNIX) as channel:
+                    channel.settimeout(8);channel.connect(str(self.board_directory/'qmp.sock'))
+                    with channel.makefile('rwb',buffering=0) as stream:
+                        json.loads(stream.readline())
+                        def command(name):
+                            stream.write((json.dumps({'execute':name})+'\n').encode())
+                            while True:
+                                reply=json.loads(stream.readline())
+                                if 'error' in reply:raise LinkError('CARDPUTER_OFFLINE','Virtual board could not be paused')
+                                if 'return' in reply:return
+                        command('qmp_capabilities');command('stop')
+                        try:shutil.copyfile(self.board_directory/'sd.img',Path(work)/'sd.img')
+                        finally:command('cont')
+                notes=notes_from_image(Path(work)/'sd.img')
+        for name,text in notes.items():
+            request=hashlib.sha256((sid+text).encode()).hexdigest()
+            self.link.dispatch('cardputer_import',{'requestId':'virtual-'+request,'sessionId':sid,'text':text})
+        return {'count':len(notes),'files':sorted(notes),'source':'owned_virtual_sd','physical':False}
 
     def close(self):
         self.stop_cardputer()
@@ -236,6 +282,7 @@ class PlaudRoutes:
             if path in ('/api/plaud/cardputer/input','/api/plaud/cardputer/reset'):
                 data,kind=self.proxy(path.rsplit('/',1)[1],payload);self.send(h,data,kind)
             elif path=='/api/plaud/cardputer/start':h._json(202,{'ok':True,**self.start_cardputer()})
+            elif path=='/api/plaud/cardputer/import-notes':h._json(200,{'ok':True,**self.import_virtual_notes(payload.get('sessionId'))})
             elif path=='/api/plaud/cardputer/stop':h._json(200,{'ok':True,**self.stop_cardputer()})
             else:
                 operation=path.rsplit('/',1)[1]
