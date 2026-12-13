@@ -18,5 +18,6 @@ int main(){
  plaud::Session other;assert(other.start(9000,"Another"));assert(other.save(tmp));assert(other.filename!=s.filename);
  plaud::Session ram;assert(ram.start(0,"No SD"));assert(!ram.save(""));assert(ram.dirty);assert(ram.add(900,"Retained"));assert(ram.entries.size()==1);ram.stop(1000);assert(ram.save(tmp));assert(!ram.dirty);
  std::ofstream(path)<<"external change";assert(!s.save(tmp));assert(s.error=="SESSION FILE CHANGED");
- for(const auto& item:std::filesystem::directory_iterator(tmp))std::filesystem::remove(item.path());assert(rmdir(tmp)==0);
+ for (const auto& item : std::filesystem::directory_iterator(tmp)) { std::filesystem::remove(item.path()); }
+ assert(rmdir(tmp)==0);
 }
