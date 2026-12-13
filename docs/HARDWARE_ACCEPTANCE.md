@@ -2,6 +2,29 @@
 
 Status: **OPEN**. Host tests and compilation do not close this gate.
 
+## Buffered VIDEO pilot · 2026-12-13
+
+App-only update at 0x10000 on the same ADV after a full 8 MiB backup and
+partition layout check. The previous application matched the baseline below.
+esptool verified the new 1,531,824-byte application (SHA-256
+`0287ce745c068ebe836de15b02d3fdcb818f177f7802ba9bb77ed590ac6e3311`),
+NVS and Voice before watchdog reset.
+
+**Playback retest — PASS (owner report).** The owner reported that playback
+was OK after the update. No clip names, duration, SPI clock, FPS, GAP or
+DROP readings were supplied. This covers the reported playback issue only.
+
+## VIDEO baseline · 2026-12-13
+
+The owner reported jerky images and interrupted sound on the physical ADV
+with the first VIDEO build (application SHA-256
+`2c66c14456cccb75b2cfa96581115fa09e3e1ee438ab09430dc893814a7737de`).
+That build used the conservative 400 kHz SPI setting. This is a failed
+playback check. No measured device frame rate or underrun count was available.
+See the buffered playback retest above and [diagnostic controls](VIDEO.md).
+
+## rc5 flash check
+
 2026-12-13 · Cardputer ADV · ESP-IDF 5.4.2 · rc5 application SHA-256
 `f340592791e1c93d592daa9aefb7fdf35631f8994b3b8eda6f05c0c0e372caf6`.
 Full 8 MiB backup and matching partition table verified before app-only update

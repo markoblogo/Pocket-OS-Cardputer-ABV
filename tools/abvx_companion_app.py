@@ -456,6 +456,22 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, {"ok": True, "result": result})
             elif route.path == "/api/import":
                 self._import_file(urllib.parse.parse_qs(route.query))
+            elif route.path == "/api/video-library":
+                from prepare_video import library
+                payload = validate_payload_json(self._read_json())
+                if not IMPORT_LOCK.acquire(blocking=False):
+                    raise RuntimeError("Wait for the active file transfer")
+                try:
+                    if STATE.snapshot()["state"] == "RUNNING":
+                        raise RuntimeError("Wait for the active operation")
+                    groups = library(core.local_root(), payload)
+                finally:
+                    IMPORT_LOCK.release()
+                self._json(200, {"ok": True, "groups": groups})
+            elif route.path == "/api/sync-video":
+                sd = core.resolve_sd(SD_OVERRIDE)
+                STATE.start("SYNC VIDEO", [sys.executable, str(Path(__file__).with_name("prepare_video.py")), "--sd", str(sd)])
+                self._json(202, {"ok": True, "message": "Preparing videos for SD"})
             elif route.path == "/api/sync-notes":
                 payload = validate_payload_json(self._read_json())
                 self._sync_notes(delete_after=bool(payload.get("delete_after", False)))

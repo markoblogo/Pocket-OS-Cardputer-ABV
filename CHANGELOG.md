@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.3.0-rc6 - 2026-12-13
+
+- Pilot VIDEO with skippable boot playback, single-level folder playlists,
+  Companion preparation, virtual SD and optional 3D viewer audio. Add SD clock fallback,
+  audio buffering, mixer-paced video and playback diagnostics on D.
+- Include the video converter and playlist manager in Companion. Preserve
+  existing PAV1 clips. Add virtual SD video preparation and host audio playback.
+- Cover queue starvation, late frames, SD clock fallback and conflicting file names in tests.
+
 ## 0.3.0-rc5 - 2026-12-13
 
 - Protect structured, long and changed notes from accidental overwrite. Stage note, Reader and routine replacements.

@@ -1,6 +1,14 @@
-# Project status: 0.3.0-rc5
+# Project status: 0.3.0-rc6
 
-## Stabilization — 2026-12-13
+## VIDEO release candidate — 2026-12-13
+
+The firmware includes a skippable startup clip, VIDEO folder navigation,
+buffered audio and on-demand diagnostics. Companion prepares compatible media
+on the Mac. See [VIDEO](VIDEO.md) and [device evidence](HARDWARE_ACCEPTANCE.md).
+The owner retest used the pre-tag pilot. The versioned rc6 image is a new build.
+Physical acceptance for the full OS remains open.
+
+## rc5 stabilization — 2026-12-13
 
 See [device evidence](HARDWARE_ACCEPTANCE.md) and [storage contract](DATA_SAFETY.md).
 The candidate includes separate note and bookmark storage modules, paged
@@ -47,7 +55,7 @@ adopted on-device AI runtime. See [PyBot](PYBOT_DONOR.md) and
 [ESP32-AI](ESP32_AI_DONOR.md).
 
 Host checks, firmware compilation, emulator behaviour, owner observations and
-public CI/assets are separate evidence. rc5 remains a **pre-release**. Voice
+public CI/assets are separate evidence. rc6 remains a **pre-release**. Voice
 Wi-Fi/ASR quality, power-cut recovery, endurance and the new Reader paths still
 need their physical checks. M5Burner/stable publication is a separate gate.
 

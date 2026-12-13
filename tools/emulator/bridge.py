@@ -75,6 +75,34 @@ def png_from_ppm(data):
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 240, 135, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
 
 
+def video_audio(path, segment):
+    """Serve at most 15 s per request from the prepared clip, without invoking codecs."""
+    import io
+    import struct
+    import wave
+    with path.open('rb') as f:
+        magic, count = struct.unpack('<4sI', f.read(8))
+        first = segment * 180
+        if magic != b'PAV1' or not 0 <= first < count <= 43200:
+            raise ValueError('Invalid video segment')
+        data = io.BytesIO()
+        with wave.open(data, 'wb') as wav:
+            wav.setparams((1, 2, 24000, 0, 'NONE', ''))
+            for i in range(min(count, first + 180)):
+                size, = struct.unpack('<I', f.read(4))
+                if not 4 <= size <= 16384:
+                    raise ValueError('Invalid video data')
+                if i < first:
+                    f.seek(4000+size, 1)
+                    continue
+                audio = f.read(4000)
+                if len(audio) != 4000:
+                    raise ValueError('Truncated audio')
+                wav.writeframesraw(audio)
+                f.seek(size, 1)
+        return data.getvalue()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--directory", required=True, type=Path)
@@ -138,6 +166,14 @@ def main():
                     self.reply(200, (vendor_dir / relative).read_bytes(), "text/javascript")
                 elif self.path.startswith("/media/"):
                     name=self.path[len("/media/"):]
+                    clip = re.fullmatch(r'([A-F0-9]{8}\.PAV)\.([0-9]{1,3})\.wav', name)
+                    if clip and 'POCKET_MEDIA_ROOT' in os.environ:
+                        folder = Path(os.environ['POCKET_MEDIA_ROOT']).resolve() / 'video'
+                        path = folder / clip[1]
+                        if folder.is_symlink() or path.is_symlink() or not path.is_file():
+                            self.reply(404, b'{}'); return
+                        self.reply(200, video_audio(path, int(clip[2])), 'audio/wav')
+                        return
                     root=Path(os.environ.get("POCKET_MEDIA_ROOT",str(directory/'unavailable-media'))).resolve()/'music'
                     file=(root/name).resolve()
                     if not re.fullmatch(r'[A-Za-z0-9._-]{1,63}\.mp3',name,re.I) or not file.is_relative_to(root) or not file.is_file() or file.stat().st_size>128*1024*1024:

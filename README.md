@@ -6,24 +6,33 @@
 [![Release](https://img.shields.io/github/v/release/markoblogo/Pocket-OS-Cardputer-ABV?include_prereleases&label=release)](https://github.com/markoblogo/Pocket-OS-Cardputer-ABV/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**A music player, book reader, short voice recorder and three keyboard games on one pocket computer.**
+**A video and music player, book reader, short voice recorder and three keyboard games on one pocket computer.**
 
 Built for the **M5Stack Cardputer ADV**, its 240x135 display and 8 MB flash,
 without PSRAM. Media stays on your SD; the Mac Companion prepares files and
 exports internal recordings. Everyday use works without an AI service.
 
-[Download rc5](https://github.com/markoblogo/Pocket-OS-Cardputer-ABV/releases/tag/v0.3.0-rc5) ·
+[Download rc6](https://github.com/markoblogo/Pocket-OS-Cardputer-ABV/releases/tag/v0.3.0-rc6) ·
 [Install / upgrade](docs/INSTALL.md) · [Mac Companion](docs/COMPANION_DESKTOP.md) ·
 [Games controls](docs/GAMES.md)
 
-## Field check — 7 December 2026
+## New in rc6 · Video on the ADV
+
+Put a clip in `~/Downloads/Cardputer Local/Video Source`. In Companion, choose
+**Convert and sync videos** with your FAT32 card in the Mac reader. Open **VIDEO**
+on the ADV. **Enter** plays or pauses, **Go** returns, **D** shows playback stats.
+Name a clip **BOOT.mp4** (up to 10 seconds) for a skippable startup video.
+
+[Video setup and controls](docs/VIDEO.md) · [Device retest](docs/HARDWARE_ACCEPTANCE.md#buffered-video-pilot--2026-12-13)
+
+## Earlier field check — 7 December 2026
 
 ADV installation and unchanged Voice/settings digests are verified. Two real
 PLAUD transcript exports passed manual Companion import, display, deduplication
 and export checks. **Summary was not requested.**
 [Evidence and limits](docs/FIELD_STATUS_2026-12-07.md).
 
-> **0.3.0-rc5 is a release candidate.** Software checks and hardware observations
+> **0.3.0-rc6 is a release candidate.** Software checks and hardware observations
 > are tracked separately. GPS development is paused: the tested CAP responds on
 > I2C but supplies no GNSS UART data. Music, Reader and Games do not require GPS.
 
@@ -31,6 +40,7 @@ and export checks. **Summary was not requested.**
 
 | App | What it does |
 | --- | --- |
+| Video | Local clips with sound, folder playlists and a skippable intro |
 | Music | MP3 playback, shuffle, volume, readable titles and library navigation |
 | Reader | TXT reading, speed reading and bookmarks; Companion converts EPUB/FB2/HTML. Shows indexed titles/authors, scrolls the selected long title and keeps the screen on during active speed reading |
 | Voice | Short internal recordings and size/SHA-256-verified Wi-Fi export |
@@ -91,7 +101,7 @@ are preserved; the installer accepts a different destination.
 | Connection | Purpose |
 | --- | --- |
 | USB | Firmware programming; the SD does not appear as a USB drive |
-| SD card reader | Music, books and external note backup |
+| SD card reader | Video, music, books and external note backup |
 | Transfer Wi-Fi | Internal Voice export and device time |
 
 Open Transfer on Cardputer and join the Wi-Fi network using the displayed
@@ -116,6 +126,14 @@ SD, Wi-Fi/GNSS, accurate battery behaviour and firmware audio are not qualified.
 The Mac audio-output indicator and headphone-cable visual do not create an audio
 stream. QEMU/ROM and model weights are not bundled in the source kit.
 
+### Video preparation
+
+[VIDEO](docs/VIDEO.md) adds an optional startup clip and a local video player.
+Install FFmpeg and ffprobe on the Mac. Companion converts clips to 240 × 135
+at 12 fps with 24 kHz mono sound. **Manage playlists on this Mac** moves
+source files between folders. Changes reach the card on the next video sync.
+Existing PAV1 clips still work without conversion.
+
 ### Large libraries
 
 Use **N / P** for next / previous groups of 256 in READ and the stopped music
@@ -125,7 +143,7 @@ and opened with rc5. Back up the SD before migration.
 
 ### PLAUD Link
 
-The rc5 release candidate includes an optional black Note Pro functional simulator,
+Companion includes an optional black Note Pro functional simulator,
 standalone/joint 3D scenes, local Companion sessions and screencast capture.
 The PLAUD Launcher mode captures notes/time markers for import into Companion.
 Two real transcript exports were imported manually. Direct control and cloud sync remain unverified. [Preparation and limits](docs/PLAUD_LINK.md).

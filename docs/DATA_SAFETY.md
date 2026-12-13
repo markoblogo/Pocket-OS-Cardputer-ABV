@@ -1,4 +1,4 @@
-# Data safety contract (0.3.0-rc5)
+# Data safety contract (0.3.0-rc6)
 
 ## Internal flash
 
@@ -17,6 +17,14 @@ headers, multiline or oversized content remain view-only. A changed original
 blocks replacement. Mac backup retains different same-name payloads by hash.
 Reader mark keys use the first 96 bits of the content SHA-256 in field five
 of BOOKS.IDX. Legacy filename marks cannot identify files renamed before migration.
+
+## Video
+
+Companion verifies PAV1 payloads before replacing video/INDEX.TXT. It keeps
+the previous playlist as INDEX.BAK and leaves unlisted clips on the card.
+Recovery is manual. Playlist moves on Mac change local files immediately.
+Name conflicts block moves. Startup videos and private footage stay outside
+the public distribution. See [VIDEO](VIDEO.md) for limits.
 
 ## Music and books
 
@@ -55,7 +63,7 @@ records the inventory only after every WAV is saved. Device files are not delete
 Companion Flash runs a fresh offload first and fails closed if it cannot complete.
 Legacy migration is documented separately in INSTALL.md.
 
-## Unreleased PLAUD sessions
+## PLAUD sessions
 
 Cardputer writes bounded PLAUD notes/relative markers into `notes/Pxxxxxx.TXT`
 through a pending snapshot with readback verification, then the existing staged

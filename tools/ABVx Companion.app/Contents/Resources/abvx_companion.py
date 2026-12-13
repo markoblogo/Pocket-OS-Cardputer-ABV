@@ -892,7 +892,7 @@ def publish_rows(sd, section, rows):
         by_hash.setdefault(hashes[path.name.upper()], path.name)
     reserved = set(read_index(backup)) | set(old_rows)
     if len({row[2] for row in rows}) > 256:
-        print("Library exceeds 256 items. Use library pages on rc5.")
+        print("Library exceeds 256 items. Use P and N for library pages on rc5 or later.")
     additions = {digest: path for path, _, digest in rows if digest not in by_hash}
     required = sum(p.stat().st_size for p in additions.values()) + sum(len(t.encode()) + 100 for _, t, _ in rows) * 3 + 65536
     if shutil.disk_usage(destination).free < required:
