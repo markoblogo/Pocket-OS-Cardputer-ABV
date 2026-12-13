@@ -1,6 +1,12 @@
-# Project status: 0.3.0-rc4
+# Project status: 0.3.0-rc5
 
-## Latest field check — 2026-12-07
+## Stabilization — 2026-12-13
+
+See [device evidence](HARDWARE_ACCEPTANCE.md) and [storage contract](DATA_SAFETY.md).
+The candidate includes separate note and bookmark storage modules, paged
+libraries, verified incremental sync and per-session Studio drafts.
+
+## Previous field check — 2026-12-07
 
 The current local ADV hardware build was flashed and write-verified; internal
 Voice and NVS matched their pre-update backups. Physical screen/input acceptance
@@ -13,8 +19,7 @@ their dated source/emulator phase, not this new field check.
 
 Reader now displays indexed titles/authors, transliterates Cyrillic metadata,
 scrolls the selected long row and keeps the display awake during active speed
-reading. Pausing/exiting restores the normal power policy. File names and
-bookmarks retain their existing identities. Device verification of this Reader
+reading. Pausing/exiting restores the normal power policy. Legacy filename marks migrate on indexed pages. Device verification of this Reader
 update is still pending; earlier owner reports are recorded in
 [HARDWARE_ACCEPTANCE.md](HARDWARE_ACCEPTANCE.md).
 
@@ -42,7 +47,7 @@ adopted on-device AI runtime. See [PyBot](PYBOT_DONOR.md) and
 [ESP32-AI](ESP32_AI_DONOR.md).
 
 Host checks, firmware compilation, emulator behaviour, owner observations and
-public CI/assets are separate evidence. rc4 remains a **pre-release**. Voice
+public CI/assets are separate evidence. rc5 remains a **pre-release**. Voice
 Wi-Fi/ASR quality, power-cut recovery, endurance and the new Reader paths still
 need their physical checks. M5Burner/stable publication is a separate gate.
 
@@ -50,16 +55,14 @@ The next small steps are Reader device acceptance and the real-device media
 filming plan. Emulator footage is labelled as emulation; it cannot prove SD,
 GNSS, speaker quality, charging or electrical behaviour.
 
-## Unreleased PLAUD preparation
+## PLAUD Link
 
 An optional Note Pro functional simulator and joint ADV scene extend the existing
 Companion. Sessions, synthetic capture, manual content import/export and filming
 are implemented and software-tested. The separate PLAUD firmware mode captures
-relative-time notes/markers into SD Notes with a RAM-only fallback and imports through Studio. No physical
-flash/device/account/premium activation occurred. The official
+relative-time notes/markers into SD Notes with a RAM-only fallback and imports through Studio. The official
 MCP transport is fixture-tested only; live import mapping and microphone hardware
-acceptance remain pending. Physical flashing is deferred until a separate owner
-command. The bounded 5 December review handoff is described below. See [PLAUD Link](PLAUD_LINK.md). Published rc4
+acceptance remain pending. The bounded 5 December review handoff is described below. See [PLAUD Link](PLAUD_LINK.md). Published rc4
 binaries are unchanged.
 
 ## Review/emulator source work — 2026-12-05

@@ -1,4 +1,4 @@
-# Data safety contract (0.3.0-rc1)
+# Data safety contract (0.3.0-rc5)
 
 ## Internal flash
 
@@ -10,6 +10,14 @@ Inbox writes a synced temporary generation, renames the committed log to `.BAK`,
 then publishes the new log. If the log is missing, load restores `.BAK`. A partial
 `.NEW` never replaces the committed history. SPIFFS power-cut testing is pending.
 
+## Notes and Reader
+
+The editor accepts one printable ASCII line up to 512 bytes. PLAUD session
+headers, multiline or oversized content remain view-only. A changed original
+blocks replacement. Mac backup retains different same-name payloads by hash.
+Reader mark keys use the first 96 bits of the content SHA-256 in field five
+of BOOKS.IDX. Legacy filename marks cannot identify files renamed before migration.
+
 ## Music and books
 
 All source validation/preparation completes before publication. Invalid or empty
@@ -19,7 +27,9 @@ Only after all additions succeed is the new index published. The previous index
 is retained as INDEX.BAK / BOOKS.BAK. Superseded payloads move to the hidden
 `.abvx-retired` directory after publication, so they do not appear in device lists.
 If the active index is missing, the next sync restores its backup and required
-retired payloads before attempting a new publication.
+retired payloads before attempting a new publication, only when the index
+and payloads match .abvx-recovery.json. Missing proof or a mismatch requires
+manual recovery. Preserve the card and the original source folder.
 
 Interrupted retirement may temporarily leave extra visible files; rerunning sync
 finishes retirement. Do not manually delete `.abvx-retired` while recovering a

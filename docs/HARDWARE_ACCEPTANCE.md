@@ -2,8 +2,12 @@
 
 Status: **OPEN**. Host tests and compilation do not close this gate.
 
-rc4 Reader/emulator work has not been flashed or accepted on the physical ADV
-in this block. Emulator tests do not close any hardware gate below.
+2026-12-13 · Cardputer ADV · ESP-IDF 5.4.2 · rc5 application SHA-256
+`f340592791e1c93d592daa9aefb7fdf35631f8994b3b8eda6f05c0c0e372caf6`.
+Full 8 MiB backup and matching partition table verified before app-only update
+at 0x10000. esptool verified the application and matched both Voice (2 MiB)
+and NVS (16 KiB) against the backup before watchdog reset. This verifies
+flash contents only. Screen, keyboard and SD checks remain open.
 
 Use a backed-up M5Stack Cardputer ADV and disposable or fully backed-up storage.
 Record the firmware commit, board revision, GNSS module, SD card, test date and

@@ -1,9 +1,10 @@
-# PLAUD Link — local preparation after rc4
+# PLAUD Link — rc5
 
-Status: **unreleased, pre-hardware**. Owner device: black Plaud Note Pro, still
-sealed. Account, premium subscription and physical recorder are untouched. No
-physical flash, BLE probing, cloud login, installation of the PLAUD client or
-transfer to Framewright is performed by this block.
+The owner paired a black Note Pro with the phone. Two real Markdown transcripts
+passed manual import and export checks. Summary was outside this test.
+See [field evidence](FIELD_STATUS_2026-12-07.md). Simulation and the local
+marker workflow do not demonstrate direct recorder control or live account sync.
+Draft fields are session-local and disappear when the page reloads.
 
 ## Run on Mac
 

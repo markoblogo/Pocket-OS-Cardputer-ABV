@@ -33,7 +33,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>CFBundleIconFile</key><string>ABVx.icns</string>
 <key>CFBundleShortVersionString</key><string>0.3.0</string>
 <key>CFBundleVersion</key><string>5</string>
-<key>ABVxReleaseVersion</key><string>0.3.0-rc4</string>
+<key>ABVxReleaseVersion</key><string>0.3.0-rc5</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSMicrophoneUsageDescription</key><string>PLAUD Link records the Mac microphone locally only after you choose Start and confirm.</string>
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>

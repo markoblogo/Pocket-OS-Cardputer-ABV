@@ -171,3 +171,18 @@ Record results in HARDWARE_ACCEPTANCE.md after the owner flashes the build.
 4. Without SD, verify RAM ONLY/UNSAVED, retry behavior and explicit discard.
 5. Music/Reader/Games remain accessible. Check interruption/power loss separately;
    an open saved session must never be reported as a successfully closed session.
+
+## rc5 storage and emulator regression
+
+1. Use a disposable card. Edit a 512-byte ASCII line, then verify a 513-byte
+   note and a PLAUD session cannot be overwritten. Pull two different same-name
+   files and check both backups.
+2. Repeat a mirror sync. Expect zero unchanged payload copies. Check P/N across
+   entries 256/257 with music stopped. Open an indexed book, move down, exit,
+   change its storage name and matching index name while preserving its digest,
+   then reopen and verify the mark.
+3. Start the [media emulator](EMULATOR_MEDIA.md) with a synthetic virtual SD
+   containing a book and a fresh launcher at index zero. With the bridge running:
+   `python3 tools/emulator/smoke.py build/emulator-media 17865`. The probe checks
+   the guest binary hash, input events, frame advancement and Reader speed round trip.
+   It does not exercise a physical SD or validate the displayed words.
