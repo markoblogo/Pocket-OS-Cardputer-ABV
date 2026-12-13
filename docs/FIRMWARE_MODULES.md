@@ -14,7 +14,8 @@ Do not introduce another runtime or rewrite working applications as part of a mo
 | main/reader_catalog.h | Reader index parsing, ASCII display labels, selected-row scrolling and speed-reading wake policy |
 | main/gnss_service.h and main/gnss_service.cpp | GNSS UART reception and NMEA/fix state |
 | main/journey_service.h and main/journey_service.cpp | Journey CSV lifecycle, distance and elapsed time |
-| main/persistence.h and main/persistence.cpp | Internal event-log and recovery helpers |
+| main/persistence.h and main/persistence.cpp | Event-log recovery and staged `.BAK` publication shared with PLAUD sessions |
+| main/emulator_media.h and main/emulator_media.cpp | Optional desktop-only FatFs sector mailbox, audio routing and observable UI state; disabled in hardware builds |
 
 ## Games contract
 

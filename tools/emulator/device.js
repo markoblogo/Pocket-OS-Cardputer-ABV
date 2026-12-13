@@ -32,7 +32,7 @@ let reportEvents=[],reportActions=[];
 const sticky=new Set();
 const rows=[['esc','1','2','3','4','5','6','7','8','9','0','-','=','del'],['tab','q','w','e','r','t','y','u','i','o','p','[',']','\\'],['fn','shift','a','s','d','f','g','h','j','k','l',';',"'",'enter'],['ctrl','opt','alt','z','x','c','v','b','n','m',',','.','/','space']];
 async function press(key,action="tap"){if(key==='reset'){const r=await firmwareFetch('/reset',{method:'POST'});if(!r.ok)throw Error('Virtual reset failed');pulses.set('BUTTON_RESET',performance.now()+200);return r.json()}const r=await firmwareFetch('/input',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key,action})});if(!r.ok)throw Error(`Input rejected: ${r.status}`);const receipt=await r.json();if(receipt.ticket){const deadline=performance.now()+45000;while(lastSeq<receipt.ticket){if(performance.now()>deadline)throw Error(`Firmware key acknowledgement timed out: ticket ${receipt.ticket}, observed ${lastSeq}, backend ${lastState.key_events}`);await new Promise(r=>setTimeout(r,40))}}return receipt}
-function snapshot(){return {ready,connected:lastState.online===true,frames:frame,key_seq:lastSeq,animations,recording,saved:latestSaved,view:'device-3d',go_sampled_clicks:lastState.go_sampled_clicks||0,source:'emulated-st7789',held:[...held]}}
+function snapshot(){return {ready,screen:lastState.ui_screen===undefined?undefined:lastState.ui_screen&65535,displayOff:Boolean(lastState.ui_screen&65536),launcherIndex:lastState.ui_launcher_index,firmware_inputs:lastState.firmware_inputs,connected:lastState.online===true,frames:frame,key_seq:lastSeq,animations,recording,saved:latestSaved,view:'device-3d',go_sampled_clicks:lastState.go_sampled_clicks||0,source:'emulated-st7789',held:[...held]}}
 function keyPoint(key){const row=rows.findIndex(r=>r.includes(key));if(row<0)throw Error('Unknown key');const n=keys.get(`KEY_${row}_${rows[row].indexOf(key)}`);if(!n)throw Error('Model not ready');const p=new THREE.Vector3();n.getWorldPosition(p);p.project(camera);const b=canvas.getBoundingClientRect();return {x:b.left+(p.x+1)*b.width/2,y:b.top+(1-p.y)*b.height/2}}
 window.PocketEmulator={canvas,state:snapshot,press,view,keyPoint};
 try{
@@ -44,10 +44,28 @@ try{
  renderer.shadowMap.needsUpdate=true;ready=true;}
 }catch(e){error.textContent=e.message;console.error(e)}
 let lastRender=-100;
+// Optional desktop-media build: firmware chooses/validates MP3, Mac owns output.
+// This is explicitly separate from emulating the ADV I2S speaker hardware.
+const hostPlayer=new Audio();let hostMusicFile='',hostMusicURL='',hostMusicGeneration=0;
+async function updateHostMusic(music){
+ if(!music?.playing){hostPlayer.pause();hostPlayer.currentTime=0;hostMusicFile='';hostMusicGeneration++;return}
+ hostPlayer.volume=Math.max(0,Math.min(1,(music.volume||0)/255));
+ if(music.file===hostMusicFile)return;
+ hostMusicFile=music.file;const generation=++hostMusicGeneration;
+ const response=await firmwareFetch('/media/'+encodeURIComponent(music.file));
+ if(!response.ok){hostMusicFile='';throw Error('Host audio source unavailable')}
+ const blob=await response.blob();if(generation!==hostMusicGeneration)return;
+ hostPlayer.pause();if(hostMusicURL)URL.revokeObjectURL(hostMusicURL);
+ hostMusicURL=URL.createObjectURL(blob);hostPlayer.src=hostMusicURL;
+ await hostPlayer.play();
+}
+hostPlayer.onended=()=>{if(hostMusicFile)press('right').catch(e=>error.textContent=e.message)};
+window.PocketHostAudio={state:()=>({source:'host_media_output',file:hostMusicFile,playing:!hostPlayer.paused,time:hostPlayer.currentTime,volume:hostPlayer.volume}),element:hostPlayer};
 function animate(now){requestAnimationFrame(animate);if(now-lastRender<1000/30)return;lastRender=now;for(const [name,n] of keys){const active=held.has(name)||(pulses.get(name)||0)>now;n.position.y=rest.get(name)-(active?.65:0);n.material.emissive.set(active?'#ff8b38':'#000');n.material.emissiveIntensity=active?.6:0}controls.update();renderer.render(scene,camera)}requestAnimationFrame(animate);
-async function poll(){try{const r=await firmwareFetch('/state',{cache:'no-store'});if(!r.ok)throw Error('Firmware unavailable');if(r.ok){const s=await r.json();lastState={...s,online:true};frame=s.frames;cable.visible=s.host_audio?.route==='headphones';for(const e of s.keys||[]){if(e.seq<=lastSeq)continue;lastSeq=e.seq;const name=e.row===4?'BUTTON_GO':`KEY_${e.row}_${e.col}`;if(e.down){held.add(name);pulses.set(name,performance.now()+150);animations++}else held.delete(name);if(recording)reportEvents.push(e)}
- if(!recording)status.textContent=`LIVE / frame ${frame} / keys ${lastSeq} / 56 + Go / Mac: ${s.host_audio?.route||'unknown'}`;
- const image=await firmwareFetch('/frame.png',{cache:'no-store'});if(image.ok){const bitmap=await createImageBitmap(await image.blob());lcdContext.drawImage(bitmap,0,0);bitmap.close();texture.needsUpdate=true}}}catch(e){lastState={...lastState,online:false};status.textContent='Эмулятор недоступен'}setTimeout(poll,100)}if(!studio||studioMode!=='plaud')poll();
+async function poll(){try{const r=await firmwareFetch('/state',{cache:'no-store'});if(!r.ok)throw Error('Firmware unavailable');if(r.ok){const s=await r.json();lastState={...s,online:true};frame=s.frames;cable.visible=s.host_audio?.route==='headphones';for(const e of s.keys||[]){if(e.seq<=lastSeq)continue;lastSeq=e.seq;const name=e.row===4?'BUTTON_GO':`KEY_${e.row}_${e.col}`;if(e.down){held.add(name);pulses.set(name,performance.now()+450);animations++}else held.delete(name);if(recording)reportEvents.push(e)}
+ if(!recording)status.textContent=`LIVE / frame ${frame} / keys ${lastSeq} / 56 + Go / Mac: ${s.host_audio?.route||'unknown'}${s.music?.playing?' / HOST MP3 AUDIO':''}`;
+ if(s.music)updateHostMusic(s.music).catch(e=>error.textContent=e.message);
+ const image=await firmwareFetch('/frame.png',{cache:'no-store'});if(image.ok){const bitmap=await createImageBitmap(await image.blob());lcdContext.drawImage(bitmap,0,0);bitmap.close();texture.needsUpdate=true}}}catch(e){lastState={...lastState,online:false};status.textContent='Emulator unavailable'}setTimeout(poll,100)}if(!studio||studioMode!=='plaud')poll();
 const ray=new THREE.Raycaster(),pointer=new THREE.Vector2();let downPoint;
 canvas.addEventListener('pointerdown',e=>downPoint=[e.clientX,e.clientY]);
 canvas.addEventListener('pointerup',e=>{if(!downPoint||Math.hypot(e.clientX-downPoint[0],e.clientY-downPoint[1])>5)return;const box=canvas.getBoundingClientRect();pointer.set((e.clientX-box.left)/box.width*2-1,-(e.clientY-box.top)/box.height*2+1);ray.setFromCamera(pointer,camera);const hit=ray.intersectObjects([...keys.values()])[0];if(hit){const name=hit.object.name;if(name==='BUTTON_GO')press('go');else if(name==='BUTTON_RESET')press('reset');else{const [,r,c]=name.split('_');const k=rows[+r][+c];if(['fn','shift','ctrl','alt','opt'].includes(k)){const active=sticky.has(k);press(k,active?'up':'down');if(active)sticky.delete(k);else sticky.add(k)}else press(k)}}});
@@ -67,7 +85,7 @@ async function record(seconds=12,actions=[]){
  recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
  const stopped=new Promise((resolve,reject)=>{recorder.onstop=resolve;recorder.onerror=reject});
  const timers=[];const initialFrame=frame,initialGoClicks=lastState.go_sampled_clicks||0;
- recorder.start(250);status.textContent='REC / устройство целиком';
+ recorder.start(250);status.textContent='REC / whole device';
  try{
   for(const a of actions){await new Promise(r=>setTimeout(r,Math.max(0,start+a.at*1000-performance.now())));if(performance.now()-start>60000)throw Error('Capture exceeded 60 seconds');const receipt=a.view?(view(a.view),null):await press(a.key);reportActions.push({...a,acknowledged_at:(performance.now()-start)/1000,ticket:receipt?.ticket})}
   await new Promise(resolve=>setTimeout(resolve,Math.max(300,start+seconds*1000-performance.now())));recorder.stop();await stopped;

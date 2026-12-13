@@ -144,8 +144,9 @@ portable ZIP export and busy shutdown. Physical acceptance is separate.
 
 Local visual/capture QA is complete. Further phases require a separate owner
 command: flash/check ADV, film PLAUD unboxing/review, then authorize the official
-client and verify one real import. Physical flashing and Framewright handoff
-are currently deferred; neither is part of the source commit/push.
+client and verify one real import. Physical flashing remains deferred. The private
+5 December review handoff below supersedes the earlier transfer deferral only for
+its named packet; it does not authorize public publication.
 
 ## Cardputer firmware mode (unreleased build)
 
@@ -192,6 +193,30 @@ unqualified. The new firmware is compiled locally, not flashed in this block.
 Public rc4 binaries remain unchanged. PLAUD is unreleased source work; committing
 and pushing it does not flash a device, authorize an account, publish new release
 assets or transfer prepared media into Framewright.
+
+## Review capture development — 2026-12-05
+
+Owner-authorized source capture/transfer is now scoped to the private
+`cardputer-plaud-capture-20261205` Framewright packet. This supersedes the earlier
+handoff deferral for that packet only. No release, physical flash, account access
+or receiving-project acceptance follows from it.
+
+Controls and native dialogs are English; document contents retain their language.
+Optional prerecorded synthetic speech, saved audio playback and expandable text
+inspection make local result review possible. Synthetic text imports remain
+labelled fixtures, not a successful ASR/cloud run. Gesture duration uses event
+timestamps so rendering delay does not inflate it.
+
+The separate [emulator media adapter](EMULATOR_MEDIA.md) prepares the same source
+folders into a disposable virtual FAT card. Studio can import actual session TXT
+from its owned board through **Import virtual Cardputer notes**. This is a
+file-based local relay, not direct Cardputer-to-PLAUD RF/recording control.
+
+FAT session updates use the existing staged `.BAK` commit protocol. A failed
+replacement keeps the prior generation and pending bytes; same-session retries
+verify a backup before recovery. New session IDs never reuse an orphaned backup.
+The imported file must be inspected for closed state and actual note content;
+a delivered key event or an existing file alone is not proof of a saved session.
 
 ## Real transcript-only field check — 2026-12-07
 

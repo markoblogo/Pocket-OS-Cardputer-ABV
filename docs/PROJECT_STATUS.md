@@ -58,6 +58,22 @@ are implemented and software-tested. The separate PLAUD firmware mode captures
 relative-time notes/markers into SD Notes with a RAM-only fallback and imports through Studio. No physical
 flash/device/account/premium activation occurred. The official
 MCP transport is fixture-tested only; live import mapping and microphone hardware
-acceptance remain pending. Physical flashing and Framewright handoff are deferred
-until a separate owner command. See [PLAUD Link](PLAUD_LINK.md). Published rc4
+acceptance remain pending. Physical flashing is deferred until a separate owner
+command. The bounded 5 December review handoff is described below. See [PLAUD Link](PLAUD_LINK.md). Published rc4
 binaries are unchanged.
+
+## Review/emulator source work — 2026-12-05
+
+English Companion/Studio/native controls, a source-folder-backed virtual FAT16
+media adapter, host MP3 output and native WebKit capture extend the existing
+Companion. The guest Reader renders pages, Cyrillic content and speed reading;
+these desktop observations do not qualify physical SPI/I2S, GNSS or RF. Optional
+image preparation uses pinned PyFatFS rather than changing the installed SDK.
+
+A real FAT replay exposed PLAUD session updates relying on replacement rename.
+They now reuse the existing .BAK staged-commit helper and retain the prior
+generation through the rename gap. Review capture also caught ASCII Reader/Notes
+text ignoring its row cursor; each smart text line now sets its position before
+printing. Corrected Reader chapters replace those early takes. Physical power-cut/device checks remain
+separate. Framewright review-source delivery is authorized only for the private
+`cardputer-plaud-capture-20261205` packet; it does not authorize publication.

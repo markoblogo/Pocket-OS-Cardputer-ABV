@@ -48,7 +48,10 @@ Legacy migration is documented separately in INSTALL.md.
 ## Unreleased PLAUD sessions
 
 Cardputer writes bounded PLAUD notes/relative markers into `notes/Pxxxxxx.TXT`
-through a pending snapshot with readback verification before rename. An externally
+through a pending snapshot with readback verification, then the existing staged
+`.BAK` publication sequence. FAT rename cannot replace an existing destination;
+the previous committed generation is retained across that gap. A retry restores
+a missing primary only when its backup matches the known saved snapshot. An externally
 changed snapshot is not replaced. Save errors retain RAM/pending data and display
 UNSAVED/RAM ONLY; open snapshots after interruption are not closed-session proof.
 Physical FAT/power-loss acceptance remains pending. No new formatting is added.

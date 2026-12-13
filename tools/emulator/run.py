@@ -11,6 +11,7 @@ import sys
 import time
 import tempfile
 import signal
+import shutil
 
 p = argparse.ArgumentParser(description=__doc__)
 p.add_argument('--qemu', required=True, type=Path)
@@ -20,6 +21,8 @@ p.add_argument('--output', type=Path)
 p.add_argument('--voice-image', type=Path, help='Synthetic empty SPIFFS image, exactly 2 MiB')
 p.add_argument('--gdb-port', type=int, default=0)
 p.add_argument('--port', type=int, default=17865)
+p.add_argument('--media-root', type=Path, help='Prepared mirror root, read-only host audio source')
+p.add_argument('--sd-image', type=Path, help='Virtual FAT source; only a new run-local copy is writable')
 args = p.parse_args()
 build = args.build.resolve()
 if args.output:
@@ -87,6 +90,20 @@ command = [str(args.qemu.resolve()), '-L', str(args.rom_dir.resolve()), '-machin
            '-qmp', f'unix:{output}/qmp.sock,server=on,wait=off']
 if args.gdb_port:
     command += ['-gdb', f'tcp:127.0.0.1:{args.gdb_port}']
+if args.sd_image:
+    sd_image = args.sd_image.resolve()
+    if not sd_image.is_file() or not 1024 * 1024 <= sd_image.stat().st_size <= 1024**3 or sd_image.stat().st_size % 512:
+        p.error('Virtual SD image must be a regular, sector-aligned 1–1024 MiB file')
+    target=output/'sd.img'
+    shutil.copyfile(sd_image,target)
+    env['POCKET_SD_IMAGE']=str(target)
+    if args.media_root:
+        env['POCKET_MEDIA_ROOT']=str(args.media_root.resolve())
+    manifest_path=output/'manifest.json'
+    manifest=json.loads(manifest_path.read_text())
+    with sd_image.open('rb') as source: digest=hashlib.file_digest(source,'sha256').hexdigest()
+    manifest.update(sd='EMULATOR_FATFS_MAILBOX',sd_source_sha256=digest,sd_writable_copy=str(target))
+    manifest_path.write_text(json.dumps(manifest,indent=2)+'\n')
 children = []
 def stop_owned_children(signum, frame):
     raise KeyboardInterrupt
@@ -94,7 +111,7 @@ signal.signal(signal.SIGTERM, stop_owned_children)
 try:
     with (output / 'qemu.log').open('w') as log:
         children.append(subprocess.Popen(command, env=env, stdout=log, stderr=log))
-        children.append(subprocess.Popen([sys.executable, str(Path(__file__).with_name('bridge.py')), '--directory', str(output), '--port', str(args.port)]))
+        children.append(subprocess.Popen([sys.executable, str(Path(__file__).with_name('bridge.py')), '--directory', str(output), '--port', str(args.port)],env=env))
         print(f'Viewer: http://127.0.0.1:{args.port}/\nRun directory: {output}\nCtrl-C stops this virtual board.', flush=True)
         while all(child.poll() is None for child in children):
             time.sleep(.25)

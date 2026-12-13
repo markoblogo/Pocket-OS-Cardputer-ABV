@@ -16,6 +16,7 @@
 #include <vector>
 
 #include <driver/sdspi_host.h>
+#include "emulator_media.h"
 #include <driver/spi_master.h>
 #include <esp_app_desc.h>
 #include <esp_event.h>
@@ -1028,6 +1029,10 @@ bool initKeyboard()
 bool initSd()
 {
     if (sd_ready) return true;
+#ifdef POCKET_EMULATOR_MEDIA
+    sd_ready = emulator_media::mount(MOUNT_POINT);
+    return sd_ready;
+#endif
     esp_err_t ret;
     if (!spi_ready) {
         sdmmc_host_t host = SDSPI_HOST_DEFAULT();
@@ -3163,6 +3168,9 @@ void applyVolume()
     if (volume_mode == VolumeMode::Mute || sound_mode == SoundMode::Off) vol = 0;
     else if (volume_mode == VolumeMode::Loud) vol = 255;
     M5.Speaker.setVolume(vol);
+#ifdef POCKET_EMULATOR_MEDIA
+    emulator_media::volume(vol);
+#endif
 }
 
 const char* volumeName()
@@ -3174,6 +3182,9 @@ const char* volumeName()
 
 void stopPlayback()
 {
+#ifdef POCKET_EMULATOR_MEDIA
+    emulator_media::stop();
+#endif
     playing = false;
     music_autostart_pending = false;
     M5.Speaker.stop();
@@ -3363,11 +3374,17 @@ bool startPlaybackOnce(std::string* err = nullptr)
         stopPlayback();
         return false;
     }
+#ifndef POCKET_EMULATOR_MEDIA
     M5.Mic.end();
     M5.Speaker.begin();
+#endif
     applyVolume();
     decoded_chunks = 1;
+#ifdef POCKET_EMULATOR_MEDIA
+    emulator_media::play(path.c_str());
+#else
     M5.Speaker.playRaw(pcm_chunk.data(), pcm_chunk.size(), pcm_rate, false);
+#endif
     playback_decode_after_ms = M5.millis() + 100;
     screen = Screen::MusicPlaying;
     dirty = true;
@@ -3546,6 +3563,10 @@ bool decodeChunk(std::string* err = nullptr)
 
 void updateAudio()
 {
+#ifdef POCKET_EMULATOR_MEDIA
+    // Host sample clock/output; guest owns selection, decoder validation and UI.
+    return;
+#endif
     if (!playing) return;
     if (M5.millis() < playback_decode_after_ms) return;
     std::string err;
@@ -5066,6 +5087,7 @@ void drawMusicUtf8Line(int x, int y, const std::string& text, int max_cols,
 
 void drawTextLineSmart(int x, int y, const std::string& text)
 {
+    canvas.setCursor(x, y);
     if (containsCyrillic(text)) {
         drawMixedTextLine(x, y, text, 2);
     } else {
@@ -7661,6 +7683,9 @@ void drawMessage()
 
 void drawIfDirty()
 {
+#ifdef POCKET_EMULATOR_MEDIA
+    emulator_media::ui(static_cast<unsigned>(screen), launcher_index, display_off);
+#endif
     if (!dirty || display_off) return;
     const bool portrait = screen == Screen::Games && games::portrait();
     const int width = portrait ? SCREEN_H : SCREEN_W;

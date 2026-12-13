@@ -17,7 +17,8 @@ This tool supplements, and does not replace, physical-device acceptance.
 | Capture | Whole-device canvas, live LCD, observed key events, model/firmware hashes; Framewright contract below |
 | Voice fixture | Fresh synthetic empty SPIFFS in a new virtual flash image; no real recordings copied |
 | Audio | Mac output-route indicator/cable only; firmware audio is **not implemented** |
-| SD, Wi-Fi, Bluetooth, GNSS, power | Not qualified; no media, RF, charging or battery-accuracy claim |
+| SD, audio desktop adapter | Optional [media build](EMULATOR_MEDIA.md); separate from physical SPI/I2S behaviour |
+| Wi-Fi, Bluetooth, GNSS, power | Not qualified; no RF, charging or battery-accuracy claim |
 
 A raw erased Voice partition causes an expensive first-use scan/format in the
 emulator. The runner generates an empty filesystem using the build's own IDF
@@ -121,3 +122,5 @@ archive hash; DejaVu Sans Bold ships with its license. QEMU modifications and
 [dependencies](DEPENDENCIES.md) and [third-party notices](THIRD_PARTY_NOTICES.md).
 The [earlier negative probes](archive/EMULATOR_PROBE_2026-12-04.md) are history,
 not the status of the patched runtime. [Framewright capture](FRAMEWRIGHT.md).
+
+Local media/source-folder adapter and review-capture boundaries: [EMULATOR_MEDIA.md](EMULATOR_MEDIA.md).

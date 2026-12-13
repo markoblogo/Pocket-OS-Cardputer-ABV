@@ -24,7 +24,7 @@ c++ -std=c++17 -Wall -Wextra -Werror -I main tests/games_test.cpp main/games_cor
 c++ -std=c++17 -Wall -Wextra -Werror -I tests/render_stub -I main tests/games_render_test.cpp main/games_app.cpp main/games_core.cpp -o "$work/games_render"
 "$work/games_render" "$work"
 
-c++ -std=c++17 -Wall -Wextra -Werror -I main tests/plaud_session_test.cpp main/plaud_session.cpp -o "$work/plaud_session"
+c++ -std=c++17 -Wall -Wextra -Werror -I main tests/plaud_session_test.cpp main/plaud_session.cpp main/persistence.cpp -o "$work/plaud_session"
 "$work/plaud_session"
-c++ -std=c++17 -Wall -Wextra -Werror -I tests/render_stub -I main tests/plaud_app_test.cpp main/plaud_app.cpp main/plaud_session.cpp -o "$work/plaud_app"
+c++ -std=c++17 -Wall -Wextra -Werror -I tests/render_stub -I main tests/plaud_app_test.cpp main/plaud_app.cpp main/plaud_session.cpp main/persistence.cpp -o "$work/plaud_app"
 "$work/plaud_app"

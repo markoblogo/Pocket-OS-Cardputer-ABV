@@ -1,0 +1,10 @@
+--- a/system/main.c
++++ b/system/main.c
+@@ -50,6 +50,7 @@
+     qemu_init(argc, argv);
+     if (getenv("POCKET_SPI_SELFTEST")) { pocket_spi_selftest(); return 0; }
+     if (getenv("POCKET_INPUT_SELFTEST")) { pocket_input_selftest(); return 0; }
++    if (getenv("POCKET_STORAGE_SELFTEST")) { pocket_storage_selftest(); return 0; }
+     pocket_start();
+     return qemu_main();
+ }

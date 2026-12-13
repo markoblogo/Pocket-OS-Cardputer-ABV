@@ -182,7 +182,7 @@ dialog{border:1px solid #70423e;background:#101411;color:var(--text);padding:0;b
         <h2>Command shortcut</h2>
         <p>Resolve short Companion commands into existing fixed operations.</p>
         <div class="intent-shell">
-          <input id="intentInput" class="intent-input" type="text" placeholder="sync music to sd / синк музыка на sd">
+          <input id="intentInput" class="intent-input" type="text" placeholder="sync music to sd / sync music to sd">
           <div class="intent-actions">
             <button id="intentResolveBtn" class="btn primary">RESOLVE</button>
             <button id="intentConfirmBtn" class="btn" disabled>CONFIRM</button>
@@ -195,9 +195,9 @@ dialog{border:1px solid #70423e;background:#101411;color:var(--text);padding:0;b
             <div>Try: <code data-intent-example="sync voice">sync voice</code></div>
             <div>Try: <code data-intent-example="sync time">sync time</code></div>
             <div>Try: <code data-intent-example="show sd status">show sd status</code></div>
-            <div>Try: <code data-intent-example="синк музыка на sd">синк музыка на sd</code></div>
-            <div>Try: <code data-intent-example="обновить книги">обновить книги</code></div>
-            <div>Try: <code data-intent-example="покажи статус карты">покажи статус карты</code></div>
+            <div>Try: <code data-intent-example="sync music to sd">sync music to sd</code></div>
+            <div>Try: <code data-intent-example="sync books to sd">sync books to sd</code></div>
+            <div>Try: <code data-intent-example="show sd status">show sd status</code></div>
           </div>
         </div>
       </article>
@@ -667,7 +667,7 @@ function setupSyncButtons() {
     try {
       const data = await triggerSync("voice", { delete_after: false });
       await refresh();
-      log(data?.message || "Запрос выгрузки отправлен. Дождитесь результата операции.");
+      log(data?.message || "Export requested. Wait for the operation result.");
     } catch (error) {
       toast(error.message, true);
     }
@@ -845,37 +845,37 @@ body>*:not(#simpleCompanion):not(dialog):not(#toast):not(script):not(style){disp
 (() => {
   const el = id => document.getElementById(id);
   const root = document.createElement('div'); root.id='simpleCompanion';
-  root.innerHTML=`<header class="simple-head"><div><h1>Cardputer Companion</h1><small>Музыка, книги и записи. Всё на вашем Mac.</small></div><div id="simpleRefresh"></div></header>
-  <section class="connection" aria-live="polite"><h2 id="simpleConnectionTitle">Подключите Cardputer</h2><p id="simpleConnectionHelp">Проверяем подключение…</p><div class="connections"><span id="simpleSD"></span><span id="simpleUSB"></span></div></section>
+  root.innerHTML=`<header class="simple-head"><div><h1>Cardputer Companion</h1><small>Music, books and recordings. Local on your Mac.</small></div><div id="simpleRefresh"></div></header>
+  <section class="connection" aria-live="polite"><h2 id="simpleConnectionTitle">Connect Cardputer</h2><p id="simpleConnectionHelp">Checking connection…</p><div class="connections"><span id="simpleSD"></span><span id="simpleUSB"></span></div></section>
   <div class="simple-grid">
-    <section class="simple-panel" id="simpleMusic"><h2>Музыка</h2><p>Обновите музыку из локальной папки или добавьте MP3. Для переноса нужна SD в кардридере.</p><button class="btn primary" id="simpleSyncMusic">Обновить музыку</button></section>
-    <section class="simple-panel" id="simpleBooks"><h2>Книги</h2><p>Перенесите книги на SD. EPUB, FB2 и TXT будут подготовлены для чтения на Cardputer.</p><button class="btn primary" id="simpleSyncBooks">Обновить книги</button></section>
-    <section class="simple-panel" id="simpleVoice"><h2>Записи</h2><p>Откройте Transfer на Cardputer и подключите Mac к его Wi-Fi. USB для выгрузки записей недостаточно.</p><div id="simpleVoiceActions"></div><p class="simple-help">Оригиналы остаются на устройстве. Для расшифровки нужен отдельно установленный локальный движок.</p></section>
+    <section class="simple-panel" id="simpleMusic"><h2>Music</h2><p>Sync your local music folder or add MP3 files. Insert the SD into your Mac card reader.</p><button class="btn primary" id="simpleSyncMusic">Sync music</button></section>
+    <section class="simple-panel" id="simpleBooks"><h2>Books</h2><p>Copy books to SD. EPUB, FB2 and TXT are prepared for reading on Cardputer.</p><button class="btn primary" id="simpleSyncBooks">Sync books</button></section>
+    <section class="simple-panel" id="simpleVoice"><h2>Recordings</h2><p>Open Transfer on Cardputer and join its Wi-Fi from your Mac. USB alone cannot export recordings.</p><div id="simpleVoiceActions"></div><p class="simple-help">Originals stay on the device. Transcription requires a separately installed local engine.</p></section>
   </div>
-  <section class="simple-result"><div class="simple-job" id="simpleJob" role="status">Готов к работе</div><details id="simpleLog"><summary>Подробности последней операции</summary></details></section>
-  <details><summary>Дополнительно: прошивка, заметки и время</summary><div class="simple-extra" id="simpleExtra"></div><p><a href="/studio/" style="color:inherit">[ PLAUD Link / 3D Studio ]</a> — опциональный симулятор и общие сессии. Аккаунт не подключён.</p></details>
-  <footer>Ничего не переносится и не прошивается автоматически. Перед отключением SD дождитесь завершения операции и извлеките диск в Finder.</footer>`;
+  <section class="simple-result"><div class="simple-job" id="simpleJob" role="status">Ready</div><details id="simpleLog"><summary>Last operation details</summary></details></section>
+  <details><summary>Additional actions: firmware, notes and time</summary><div class="simple-extra" id="simpleExtra"></div><p><a href="/studio/" style="color:inherit">[ PLAUD Link / 3D Studio ]</a> — optional simulator and shared sessions. No account connected.</p></details>
+  <footer>No automatic transfers or flashing. Wait for operations to finish, then eject the SD in Finder.</footer>`;
   document.body.append(root);
   function move(id, target, label) {const node=el(id);if(!node)return;el(target).append(node);if(label)node.textContent=label;return node;}
-  move('refreshBtn','simpleRefresh','Обновить');
+  move('refreshBtn','simpleRefresh','Refresh');
   move('musicDrop','simpleMusic'); move('musicProgress','simpleMusic');
   move('bookDrop','simpleBooks'); move('bookProgress','simpleBooks');
-  [['musicDrop','Добавить MP3','Выберите или перетащите файлы'],['bookDrop','Добавить книги','EPUB, FB2 или TXT']].forEach(([id,title,hint])=>{
+  [['musicDrop','Add MP3','Choose or drop files'],['bookDrop','Add books','EPUB, FB2 or TXT']].forEach(([id,title,hint])=>{
     const node=el(id),input=node.querySelector('input');node.replaceChildren();const b=document.createElement('b');b.textContent=title;const span=document.createElement('span');span.textContent=hint;node.append(b,span,input);
     input.setAttribute('aria-label',title);
   });
-  move('syncVoiceBtn','simpleVoiceActions','Сохранить записи на Mac');
-  move('transcribeVoiceBtn','simpleVoiceActions','Расшифровать на Mac');
+  move('syncVoiceBtn','simpleVoiceActions','Save recordings to Mac');
+  move('transcribeVoiceBtn','simpleVoiceActions','Transcribe on Mac');
   move('terminal','simpleLog');
   move('firmware','simpleExtra');
-  const firmware=el('firmware');firmware.querySelector('h2').textContent='Прошивка';
-  const fp=firmware.querySelector('p');if(fp)fp.textContent='Требует USB и среды сборки. Перед прошивкой сохраняются внутренние записи через Transfer Wi-Fi.';
-  el('buildBtn').textContent='Собрать';el('flashBtn').textContent='Прошить…';
-  const extras=document.createElement('section');extras.className='card';extras.id='simpleUtilities';extras.innerHTML='<h2>Другие действия</h2><p>Заметки сохраняются на Mac без удаления с карты. Синхронизация времени требует Transfer Wi-Fi.</p><div class="actions" id="simpleUtilityActions"></div>';el('simpleExtra').append(extras);
+  const firmware=el('firmware');firmware.querySelector('h2').textContent='Firmware';
+  const fp=firmware.querySelector('p');if(fp)fp.textContent='Requires USB and the build environment. Internal recordings must be backed up over Transfer Wi-Fi before flashing.';
+  el('buildBtn').textContent='Build';el('flashBtn').textContent='Flash…';
+  const extras=document.createElement('section');extras.className='card';extras.id='simpleUtilities';extras.innerHTML='<h2>Other actions</h2><p>Notes are copied to Mac without deleting card originals. Clock sync requires Transfer Wi-Fi.</p><div class="actions" id="simpleUtilityActions"></div>';el('simpleExtra').append(extras);
   el('deleteNotesAfter').checked=false;
-  move('syncNotesBtn','simpleUtilityActions','Сохранить заметки');move('timeBtn','simpleUtilityActions','Установить время');
-  const dialog=document.createElement('dialog');dialog.id='simpleConfirm';dialog.innerHTML='<h2>Подтвердите перенос</h2><p>Будет использована настроенная локальная папка. Исходные файлы на Mac сохраняются.</p><div id="simpleIntentResult"></div><div class="actions" id="simpleIntentActions"></div>';document.body.append(dialog);
-  move('intentResult','simpleIntentResult');move('intentConfirmBtn','simpleIntentActions','Перенести');move('intentCancelBtn','simpleIntentActions','Отмена');
+  move('syncNotesBtn','simpleUtilityActions','Save notes');move('timeBtn','simpleUtilityActions','Set clock');
+  const dialog=document.createElement('dialog');dialog.id='simpleConfirm';dialog.innerHTML='<h2>Confirm transfer</h2><p>Uses the configured local source folder. Original Mac files are preserved.</p><div id="simpleIntentResult"></div><div class="actions" id="simpleIntentActions"></div>';document.body.append(dialog);
+  move('intentResult','simpleIntentResult');move('intentConfirmBtn','simpleIntentActions','Transfer');move('intentCancelBtn','simpleIntentActions','Cancel');
   el('intentCancelBtn').addEventListener('click',()=>dialog.close());
   dialog.addEventListener('cancel',()=>el('intentCancelBtn').click());
   function sync(kind){el('intentInput').value=`sync ${kind} to sd`;el('intentResolveBtn').click();dialog.showModal();}
@@ -898,18 +898,18 @@ body>*:not(#simpleCompanion):not(dialog):not(#toast):not(script):not(style){disp
     const ready=actualStatus?.sd?.ready===true;
     const hasUSB=Boolean(actualStatus?.usb_ports?.length);
     const state=String(actualStatus?.job?.state || 'UNKNOWN').toUpperCase();const running=state==='RUNNING';
-    el('simpleConnectionTitle').textContent=!actualStatus?'Проверяем подключение…':ready?'SD подключена':hasUSB?'Cardputer подключён по USB':'Подключите Cardputer';
-    el('simpleConnectionHelp').textContent=ready?'Можно переносить музыку и книги. Начните с нужного действия ниже.':'Для музыки и книг вставьте SD в кардридер Mac. Для записей откройте Transfer на Cardputer и подключитесь к его Wi-Fi.';
-    el('simpleSD').textContent=!actualStatus?'SD: проверка':ready?`SD: ${el('musicCount').textContent} треков · ${el('bookCount').textContent} книг`:'SD: не подключена';
-    el('simpleUSB').textContent=!actualStatus?'USB: проверка':hasUSB?'USB: обнаружен (для прошивки)':'USB: не обнаружен';
+    el('simpleConnectionTitle').textContent=!actualStatus?'Checking connection…':ready?'SD connected':hasUSB?'Cardputer detected over USB':'Connect Cardputer';
+    el('simpleConnectionHelp').textContent=ready?'Ready to transfer music and books. Choose an action below.':'For music and books, insert SD into your Mac card reader. For recordings, open Transfer and join Cardputer Wi-Fi.';
+    el('simpleSD').textContent=!actualStatus?'SD: checking':ready?`SD: ${el('musicCount').textContent} tracks · ${el('bookCount').textContent} books`:'SD: not connected';
+    el('simpleUSB').textContent=!actualStatus?'USB: checking':hasUSB?'USB: detected (flashing)':'USB: not detected';
     el('simpleSyncMusic').disabled=!ready||running;el('simpleSyncBooks').disabled=!ready||running;
-    el('simpleJob').textContent=!actualStatus?'Ожидаем ответ Companion…':running?'Идёт операция. Не отключайте устройство.':state.includes('FAIL')||state.includes('ERROR')?'Операция не завершена. Откройте подробности ниже.':state.includes('DONE')||state.includes('SUCCESS')?'Операция завершена.':'Готов к работе';
+    el('simpleJob').textContent=!actualStatus?'Waiting for Companion…':running?'Operation in progress. Keep the device connected.':state.includes('FAIL')||state.includes('ERROR')?'Operation did not finish. Open the details below.':state.includes('DONE')||state.includes('SUCCESS')?'Operation completed.':'Ready';
     const output=el('terminal').textContent;if(output!==lastTerminal){if(lastTerminal||running)el('simpleLog').open=true;lastTerminal=output;}
     if(running&&dialog.open)dialog.close();
     if(/FAILED|ERROR/.test(state)) {
       const detail=actualStatus?.job?.output || output;
-      if(/cardputer_time_sync|TIME ERROR/.test(detail)) el('simpleJob').textContent='[!] Время не установлено. Откройте Transfer и подключите Mac к Wi-Fi Cardputer.';
-      else if(/OFFLOAD VOICE/.test(detail)) el('simpleJob').textContent='[!] Записи не выгружены. Проверьте Transfer Wi-Fi и поддержку Voice API в прошивке.';
+      if(/cardputer_time_sync|TIME ERROR/.test(detail)) el('simpleJob').textContent='[!] Clock not set. Open Transfer and join Cardputer Wi-Fi.';
+      else if(/OFFLOAD VOICE/.test(detail)) el('simpleJob').textContent='[!] Recordings not exported. Check Transfer Wi-Fi and firmware Voice API support.';
     }
   }
   present();setInterval(present,750);
@@ -968,8 +968,8 @@ html,body,#simpleCompanion,#simpleCompanion *,dialog,dialog *{font-family:Menlo,
   const toast=document.getElementById('toast');
   if(toast)new MutationObserver(()=>{
     const raw=toast.textContent;
-    if(/cardputer_time_sync|TIME ERROR/.test(raw))toast.textContent='[!] Не удалось установить время. Откройте Transfer на Cardputer, подключите Mac к его Wi-Fi и повторите. Технические подробности сохранены в журнале.';
-    else if(/192\.168\.4\.1|urlopen error|timed out/.test(raw))toast.textContent='[!] Cardputer не ответил по Wi-Fi. Проверьте сеть Mac и режим Transfer на устройстве. Технические подробности сохранены в журнале.';
+    if(/cardputer_time_sync|TIME ERROR/.test(raw))toast.textContent='[!] Could not set the clock. Open Transfer, join Cardputer Wi-Fi and retry. Technical details are in the log.';
+    else if(/192\.168\.4\.1|urlopen error|timed out/.test(raw))toast.textContent='[!] Cardputer did not respond over Wi-Fi. Check your Mac network and Transfer mode. Technical details are in the log.';
   }).observe(toast,{childList:true,subtree:true,characterData:true});
 })();
 </script>

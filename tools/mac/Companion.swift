@@ -7,22 +7,23 @@ final class Companion: NSObject, NSApplicationDelegate, WKNavigationDelegate, WK
     var server: Process?
     var log: FileHandle?
     var attempts = 0
-    let port = 18765
+    let port = Int(ProcessInfo.processInfo.environment["ABVX_COMPANION_PORT"] ?? "18765") ?? 18765
+    var captureStarted = false
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
         let menu = NSMenu(); let item = NSMenuItem(); menu.addItem(item)
         let submenu = NSMenu(); submenu.addItem(withTitle: "Quit Cardputer Companion", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"); item.submenu = submenu; NSApp.mainMenu = menu
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 760), styleMask: [.titled,.closable,.miniaturizable,.resizable], backing: .buffered, defer: false)
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: ProcessInfo.processInfo.environment["ABVX_CAPTURE_ROOT"] == nil ? 1000 : 1280, height: ProcessInfo.processInfo.environment["ABVX_CAPTURE_ROOT"] == nil ? 760 : 720), styleMask: [.titled,.closable,.miniaturizable,.resizable], backing: .buffered, defer: false)
         window.title = "Cardputer Companion"; window.minSize = NSSize(width: 540, height: 550)
         window.delegate = self
         web = WKWebView(); web.navigationDelegate = self; web.uiDelegate = self; window.contentView = web
         window.center(); window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
-        web.loadHTMLString("<html><body style='font:18px -apple-system;padding:50px;background:#f5f5f0'><h2>Cardputer Companion</h2><p>Запускаем приложение…</p></body></html>", baseURL:nil)
+        web.loadHTMLString("<html><body style='font:18px -apple-system;padding:50px;background:#f5f5f0'><h2>Cardputer Companion</h2><p>Starting application…</p></body></html>", baseURL:nil)
         start()
     }
     func start() {
         guard let resources = Bundle.main.resourceURL,
-              let python = Bundle.main.object(forInfoDictionaryKey:"ABVxPython") as? String else { fail("Не найден Python. Повторите установку Companion."); return }
+              let python = Bundle.main.object(forInfoDictionaryKey:"ABVxPython") as? String else { fail("Python was not found. Reinstall Companion."); return }
         let fm = FileManager.default
         let support = fm.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/ABVx Companion")
         do {
@@ -39,20 +40,20 @@ final class Companion: NSObject, NSApplicationDelegate, WKNavigationDelegate, WK
             process.environment=env;process.currentDirectoryURL=resources
             process.standardOutput=log;process.standardError=log
             server=process;try process.run();waitForServer()
-        } catch { fail("Не удалось запустить сервис: \(error.localizedDescription)") }
+        } catch { fail("Could not start the service: \(error.localizedDescription)") }
     }
     func waitForServer() {
-        guard server?.isRunning == true else {fail("Сервис не запустился. Возможно, порт 18765 занят. Подробности: Library/Application Support/ABVx Companion/desktop.log");return}
+        guard server?.isRunning == true else {fail("Service did not start. Port 18765 may be in use. See Library/Application Support/ABVx Companion/desktop.log");return}
         var request=URLRequest(url:URL(string:"http://127.0.0.1:\(port)/api/status")!);request.timeoutInterval=2
         URLSession.shared.dataTask(with:request){data,response,error in DispatchQueue.main.async {
             if let response=response as? HTTPURLResponse,response.statusCode==200, let data=data,
                let status=(try? JSONSerialization.jsonObject(with:data)) as? [String:Any], status["usb_ports"] != nil {
                 self.web.load(URLRequest(url:URL(string:"http://127.0.0.1:\(self.port)/")!))
-            } else {self.attempts+=1;if self.attempts<20{DispatchQueue.main.asyncAfter(deadline:.now()+0.5){self.waitForServer()}}else{self.fail("Сервис не отвечает. Закройте приложение и попробуйте снова.")}}
+            } else {self.attempts+=1;if self.attempts<20{DispatchQueue.main.asyncAfter(deadline:.now()+0.5){self.waitForServer()}}else{self.fail("Service is not responding. Close the application and retry.")}}
         }}.resume()
     }
     func fail(_ message:String) {
-        let alert=NSAlert();alert.messageText="Companion не запущен";alert.informativeText=message;alert.runModal()
+        let alert=NSAlert();alert.messageText="Companion did not start";alert.informativeText=message;alert.runModal()
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool {true}
     func windowShouldClose(_ sender:NSWindow)->Bool {NSApp.terminate(nil);return false}
@@ -61,11 +62,38 @@ final class Companion: NSObject, NSApplicationDelegate, WKNavigationDelegate, WK
         var request=URLRequest(url:URL(string:"http://127.0.0.1:\(port)/api/status")!);request.timeoutInterval=3
         URLSession.shared.dataTask(with:request){data,_,_ in DispatchQueue.main.async {
             guard let data=data,let result=(try? JSONSerialization.jsonObject(with:data)) as? [String:Any],let job=result["job"] as? [String:Any],let state=job["state"] as? String else {
-                let a=NSAlert();a.messageText="Не удалось узнать состояние операции";a.informativeText="Приложение останется открытым, чтобы не прервать запись файлов.";a.runModal();sender.reply(toApplicationShouldTerminate:false);return
+                let a=NSAlert();a.messageText="Could not determine operation status";a.informativeText="The application will stay open to avoid interrupting file writes.";a.runModal();sender.reply(toApplicationShouldTerminate:false);return
             }
-            if state.uppercased()=="RUNNING" {let a=NSAlert();a.messageText="Дождитесь завершения операции";a.informativeText="Закрытие сейчас может прервать перенос файлов.";a.runModal();sender.reply(toApplicationShouldTerminate:false)}
+            if state.uppercased()=="RUNNING" {let a=NSAlert();a.messageText="Wait for the operation to finish";a.informativeText="Closing now could interrupt file transfer.";a.runModal();sender.reply(toApplicationShouldTerminate:false)}
             else{self.server?.terminate();sender.reply(toApplicationShouldTerminate:true)}
         }}.resume();return .terminateLater
+    }
+    // Explicit, local review capture of this app's own WebKit surface only.
+    func webView(_ webView:WKWebView,didFinish navigation:WKNavigation!) {
+        guard !captureStarted,webView.url?.path == "/",
+              let destination=ProcessInfo.processInfo.environment["ABVX_CAPTURE_ROOT"] else{return}
+        captureStarted=true
+        let root=URL(fileURLWithPath:destination,isDirectory:true)
+        guard !FileManager.default.fileExists(atPath:root.path) else{return}
+        do {try FileManager.default.createDirectory(at:root,withIntermediateDirectories:false)}catch{return}
+        let began=Date();var frame=0;var actions=Set<Int>();var rows=[[String:Any]]();var pixels=[Int]()
+        func tick() {
+            let elapsed=Date().timeIntervalSince(began)
+            if elapsed>12 {
+                let manifest:[String:Any]=["kind":"native_companion_webkit_capture","physical":false,"seconds":elapsed,"frames":rows,"canvas":pixels,"css":[1280,720],"ui":"English","audio":"none"]
+                if let data=try? JSONSerialization.data(withJSONObject:manifest,options:[.prettyPrinted,.sortedKeys]) {try? data.write(to:root.appendingPathComponent("capture.json"))};return
+            }
+            for (at,script) in [(3,"document.getElementById('refreshBtn').click()"),(6,"document.querySelector('#simpleCompanion > details').open=true;document.getElementById('simpleExtra').scrollIntoView()"),(9,"window.scrollTo(0,0)")] where elapsed>=Double(at) && !actions.contains(at) {actions.insert(at);webView.evaluateJavaScript(script,completionHandler:nil)}
+            let config=WKSnapshotConfiguration();config.snapshotWidth=960
+            webView.takeSnapshot(with:config){image,error in
+                if let image=image,let tiff=image.tiffRepresentation,let rep=NSBitmapImageRep(data:tiff),let png=rep.representation(using:.png,properties:[:]) {
+                    pixels=[rep.pixelsWide,rep.pixelsHigh]
+                    let name=String(format:"%06d.png",frame);try? png.write(to:root.appendingPathComponent(name));rows.append(["file":name,"at":elapsed]);frame+=1
+                }
+                DispatchQueue.main.asyncAfter(deadline:.now()+0.12){tick()}
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline:.now()+1){tick()}
     }
     func webView(_ webView:WKWebView,decidePolicyFor navigationAction:WKNavigationAction,decisionHandler:@escaping(WKNavigationActionPolicy)->Void){
         guard let url=navigationAction.request.url else{decisionHandler(.cancel);return}
@@ -77,7 +105,7 @@ final class Companion: NSObject, NSApplicationDelegate, WKNavigationDelegate, WK
     func webView(_ webView:WKWebView,navigationAction:WKNavigationAction,didBecome download:WKDownload){download.delegate=self}
     func webView(_ webView:WKWebView,navigationResponse:WKNavigationResponse,didBecome download:WKDownload){download.delegate=self}
     func download(_ download:WKDownload,decideDestinationUsing response:URLResponse,suggestedFilename:String,completionHandler:@escaping(URL?)->Void){
-        let panel=NSSavePanel();panel.title="Сохранить экспорт Companion"
+        let panel=NSSavePanel();panel.title="Save Companion export"
         panel.nameFieldStringValue=(suggestedFilename as NSString).lastPathComponent;panel.canCreateDirectories=true
         panel.beginSheetModal(for:window){answer in completionHandler(answer == .OK ? panel.url : nil)}
     }

@@ -64,3 +64,10 @@ identify geometry and firmware hashes; see EMULATOR.md and FRAMEWRIGHT.md.
 PLAUD geometry is reconstructed by `tools/emulator/build_plaud.py`; generated
 Blender/GLB assets and local demo captures remain under ignored `build/`, not the
 source commit. Existing M5Stack/Three.js/DejaVu provenance above still applies.
+
+## Optional virtual-media image helper
+
+[PyFatFS 1.1.0](https://github.com/nathanhi/pyfatfs) (MIT), with exact host-only pins in
+`tools/emulator/requirements-media.txt`. Creates/verifies a disposable FAT16 image,
+never mounts a Mac disk and is not included in firmware. SDK image-writer probes
+were rejected for this media profile; the existing IDF Voice SPIFFS generator is unchanged.

@@ -1,6 +1,7 @@
 idf_component_register(
     SRCS
         "main.cpp"
+        "emulator_media.cpp"
         "games_app.cpp"
         "games_core.cpp"
         "plaud_app.cpp"
@@ -32,3 +33,6 @@ idf_component_register(
         sdmmc
         spiffs
 )
+if(POCKET_EMULATOR_MEDIA)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE POCKET_EMULATOR_MEDIA=1)
+endif()

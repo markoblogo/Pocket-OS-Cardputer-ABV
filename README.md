@@ -170,3 +170,11 @@ licenses; see [third-party notices](docs/THIRD_PARTY_NOTICES.md).
 
 _This block is generated from the reviewed ABVX ecosystem registry._
 <!-- ABVX:ECOSYSTEM:END -->
+
+### Desktop review media (source development)
+
+Companion and Studio controls are English. The optional [local media adapter](docs/EMULATOR_MEDIA.md)
+prepares the same music/book source folders into a disposable virtual FAT card,
+so the guest Reader and player controls can be demonstrated. MP3 output is hosted
+by the Mac; physical SD/I2S, GNSS and RF qualification remain separate. The
+review-source work is not included in the published rc4 assets.

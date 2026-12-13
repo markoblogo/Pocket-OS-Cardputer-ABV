@@ -6,6 +6,8 @@ Frames are decoded from emulated ST7789 traffic; input uses the TCA8418 FIFO.
 """
 import argparse
 import hashlib
+import os
+import re
 import time
 import subprocess
 import platform
@@ -134,6 +136,13 @@ def main():
                         self.reply(404, b'{"error":"Not found"}')
                         return
                     self.reply(200, (vendor_dir / relative).read_bytes(), "text/javascript")
+                elif self.path.startswith("/media/"):
+                    name=self.path[len("/media/"):]
+                    root=Path(os.environ.get("POCKET_MEDIA_ROOT",str(directory/'unavailable-media'))).resolve()/'music'
+                    file=(root/name).resolve()
+                    if not re.fullmatch(r'[A-Za-z0-9._-]{1,63}\.mp3',name,re.I) or not file.is_relative_to(root) or not file.is_file() or file.stat().st_size>128*1024*1024:
+                        self.reply(404,b'{"error":"Media unavailable"}');return
+                    self.reply(200,file.read_bytes(),"audio/mpeg")
                 elif self.path == "/state":
                     state = json.loads((directory / "state.json").read_text())
                     state.update({"source": "emulated-st7789", "width": 240, "height": 135})

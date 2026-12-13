@@ -611,7 +611,7 @@ def main():
     parser = argparse.ArgumentParser(description="ABVx Mac Companion local UI")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--no-open", action="store_true")
-    parser.add_argument("--sd", help="explicit mounted SD root (also useful for testing)")
+    parser.add_argument("--sd", default=os.environ.get("ABVX_SD_ROOT"), help="explicit SD root; ABVX_SD_ROOT also supports a native-app demo fixture")
     args = parser.parse_args()
     SD_OVERRIDE = args.sd
     if not UI_FILE.is_file():

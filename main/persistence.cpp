@@ -94,7 +94,12 @@ bool mergeEventLog(const char* path, const char* temp_path,
         std::remove(temp_path);
         return false;
     }
-    // Keep the last committed generation through the SPIFFS rename gap.
+    return commitStagedFile(path, temp_path, err);
+}
+
+bool commitStagedFile(const char* path, const char* temp_path, std::string* err)
+{
+    // Keep the last committed generation through the FAT/SPIFFS rename gap.
     const std::string backup = std::string(path) + ".BAK";
     if (std::remove(backup.c_str()) != 0 && errno != ENOENT) {
         setError(err, "backup remove");
