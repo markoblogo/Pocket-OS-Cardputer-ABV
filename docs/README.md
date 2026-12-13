@@ -9,11 +9,12 @@
 | `PROJECT_STATUS.md` | Current | Implemented behavior and open evidence |
 | `DEPENDENCIES.md` | Current | Version, source and license provenance |
 | `ROADMAP.md` | Current direction | Work after the release candidate |
+| [VIDEO.md](VIDEO.md) | rc6 pilot | Video conversion, playlists, startup clip and diagnostics |
 | `GAMES.md` | Current | Rules, controls, orientation and Games checks |
 | `FIRMWARE_MODULES.md` | Current | Ownership of rules, rendering and hardware |
 | `AUDIT_2026-12-04.md` | Scoped rc4 review | Findings, fixes and remaining evidence |
 | `EMULATOR.md` | Experimental, exercised | Real firmware, 3D viewer, controls and reproducible setup |
-| `PLAUD_LINK.md` | Unreleased, pre-hardware | Note Pro simulation, Companion sessions and filming; no cloud login |
+| `PLAUD_LINK.md` | Local integration | Note Pro simulation, Companion sessions and filming; no cloud login |
 | `FRAMEWRIGHT.md` | Capture contract | Whole-device recordings, receipts and editing handoff |
 | `TONFELD.md` | Current | Optional LAN player controls; old YTMamp links redirect here |
 | `DEMO_PLAN.md` | Physical filming plan | Actual-device demo after the relevant smoke checks |

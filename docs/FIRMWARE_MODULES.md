@@ -8,6 +8,7 @@ Do not introduce another runtime or rewrite working applications as part of a mo
 
 | File | Owns |
 | --- | --- |
+| main/video_player.cpp, video_clock.h, video_sd.h | PAV1 playback, mixer queue timing, SD speed probing and recovery |
 | main/main.cpp | Hardware setup, shared canvas/theme, keyboard, Launcher, audio/storage/network coordination, remaining application screens |
 | main/games_app.h and main/games_app.cpp | Games menu, Tetris, Klondike and DOOM LITE state, rules, input handling, timed updates and rendering |
 | main/games_core.h and main/games_core.cpp | Display-independent Tetris, Klondike and Doom rules, collision and state; host-tested |

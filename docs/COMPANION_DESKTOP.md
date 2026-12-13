@@ -1,6 +1,6 @@
 # Companion desktop: connection-first UI
 
-The default screen contains connection guidance, Music, Books and Voice.
+The default screen contains connection guidance, Music, Video, Books and Voice.
 Firmware, note backup and time sync are under Additional actions. Experimental
 AI and regex diagnostics are no longer exposed on the everyday screen. Existing
 backend operations and confirmation handlers are retained, not reimplemented.
@@ -31,10 +31,19 @@ installer, and use a full firmware checkout for build/flash. To isolate backups
 or tests, `ABVX_BACKUP_ROOT` can select another backup directory; the default
 remains `~/ABVxCompanionBackup`.
 
+## Video on rc6
+
+Install FFmpeg with ffprobe separately. Use **Manage playlists on this Mac**
+to organize `~/Downloads/Cardputer Local/Video Source` without a card.
+Moves affect the source files. **Convert and sync videos** starts conversion
+and transfer directly. Wait for completion before ejecting. See [VIDEO](VIDEO.md).
+Different edits of a clip are distinct files. Keep only the versions you want
+in Video Source.
+
 ## What connecting means
 
 - USB: firmware connection. It does not expose the SD as a Mac disk.
-- SD reader: music, books and notes. Detection refreshes in the UI.
+- SD reader: video, music, books and notes. Detection refreshes in the UI.
 - Transfer Wi-Fi: internal Voice export and device time. Open Transfer on the
   device, then join its network on the Mac. Legacy firmware may lack Voice API.
 - Transcription: optional separate local model setup; installation of the app
@@ -66,7 +75,7 @@ Voice request acknowledgement is not described as completed offload. Wi-Fi
 errors provide connection guidance while preserving the detailed operation log.
 These changes do not establish a working device connection or install AI models.
 
-## Unreleased PLAUD Link
+## PLAUD Link
 
 **Additional actions → PLAUD Link / 3D Studio** opens `/studio/` in the same
 Companion service. The option is disabled by default. Choose Cardputer, PLAUD or

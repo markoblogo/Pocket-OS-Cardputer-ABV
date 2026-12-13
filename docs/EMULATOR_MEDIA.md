@@ -1,6 +1,6 @@
 # Local media and review capture
 
-Development work after rc4. No device is flashed by these commands. The normal
+Available in rc6. See [VIDEO](VIDEO.md) for --video and --video-only. No device is flashed by these commands. The normal
 ADV build uses its physical SPI card. **Never flash an emulator-media binary.**
 
 ## Shared source folders, separate writable media

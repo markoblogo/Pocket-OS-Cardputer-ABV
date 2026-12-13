@@ -172,6 +172,13 @@ Record results in HARDWARE_ACCEPTANCE.md after the owner flashes the build.
 5. Music/Reader/Games remain accessible. Check interruption/power loss separately;
    an open saved session must never be reported as a successfully closed session.
 
+## rc6 VIDEO
+
+Use synthetic clips. Test one normal startup, Enter skip and Go skip.
+Open VIDEO, enter a playlist, play, pause, resume, toggle D and exit via Go.
+Record the displayed counters, audio gaps and SD behavior after returning
+to Music and Reader. See [diagnostic definitions](VIDEO.md).
+
 ## rc5 storage and emulator regression
 
 1. Use a disposable card. Edit a 512-byte ASCII line, then verify a 513-byte

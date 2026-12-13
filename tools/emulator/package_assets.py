@@ -37,7 +37,7 @@ def package(source, output, version):
 if __name__ == '__main__':
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--source', type=Path, default=Path('build/emulator-probe'))
-    p.add_argument('--output', type=Path, default=Path('build/release-rc5'))
-    p.add_argument('--version', default='0.3.0-rc5')
+    p.add_argument('--output', type=Path, default=Path('build/release-rc6'))
+    p.add_argument('--version', default='0.3.0-rc6')
     args=p.parse_args();archive=package(args.source,args.output,args.version)
     print(archive, hashlib.sha256(archive.read_bytes()).hexdigest())
