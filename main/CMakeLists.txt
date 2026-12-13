@@ -9,6 +9,8 @@ idf_component_register(
         "gnss_service.cpp"
         "journey_service.cpp"
         "persistence.cpp"
+        "note_store.cpp"
+        "reader_state.cpp"
         "transfer_security.cpp"
         "lib/adafruit_tca8418/Adafruit_TCA8418.cpp"
     INCLUDE_DIRS

@@ -28,3 +28,6 @@ c++ -std=c++17 -Wall -Wextra -Werror -I main tests/plaud_session_test.cpp main/p
 "$work/plaud_session"
 c++ -std=c++17 -Wall -Wextra -Werror -I tests/render_stub -I main tests/plaud_app_test.cpp main/plaud_app.cpp main/plaud_session.cpp main/persistence.cpp -o "$work/plaud_app"
 "$work/plaud_app"
+
+c++ -std=c++17 -Wall -Wextra -Werror -I main tests/storage_rc5_test.cpp main/note_store.cpp main/reader_state.cpp main/persistence.cpp -o "$work/storage"
+"$work/storage" "$work"

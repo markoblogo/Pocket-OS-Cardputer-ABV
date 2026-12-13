@@ -7,6 +7,7 @@ import fcntl
 import tempfile
 import re
 import hashlib
+import json
 import html.parser
 import os
 import posixpath
@@ -354,11 +355,11 @@ def write_index(path, entries):
     os.replace(temporary, path)
 
 
-def next_numbered_name(directory, prefix, extension, limit=9999):
+def next_numbered_name(directory, prefix, extension, limit=9999, reserved=()):
     width = 3 if prefix == "M" else 4
     for number in range(1, limit + 1):
         name = f"{prefix}{number:0{width}d}.{extension}"
-        if not (directory / name).exists():
+        if not (directory / name).exists() and not (directory / ".abvx-retired" / name).exists() and name not in reserved:
             return name
     raise RuntimeError(f"No free {prefix}xxx.{extension} names")
 
@@ -464,10 +465,8 @@ def sync_music_mirror(source_dir, mirror_root):
             print(f"SKIP DUPLICATE {path.name}: same content as {unique[digest].name}")
         else:
             unique[digest] = path
-    with tempfile.TemporaryDirectory(prefix="abvx-music-") as temp:
-        prepared = Path(temp)
-        add_music(prepared, unique.values())
-        deploy_mirror_to_sd(Path(mirror_root).expanduser().resolve(), prepared, "music")
+    rows = [(path, ascii_index_title(path.stem), digest) for digest, path in unique.items()]
+    publish_rows(Path(mirror_root).expanduser().resolve(), "music", rows)
     print(f"OK MUSIC MIRROR scanned={len(files)} unique={len(unique)} duplicates={len(files)-len(unique)}")
 
 
@@ -796,46 +795,40 @@ def push_notes(sd, source_dir):
     print(f"OK NOTES PUSH pushed={pushed}")
 
 
+def backup_version(source, directory, delete_after=False):
+    """Keep earlier same-name payloads and deduplicate exact retries."""
+    digest = file_sha256(source)
+    target = directory / source.name
+    if target.exists() and file_sha256(target) != digest:
+        target = directory / f"{source.stem}-{digest.hex()}{source.suffix}"
+    if not target.exists():
+        atomic_copy(source, target)
+    if file_sha256(target) != digest or file_sha256(source) != digest:
+        raise RuntimeError("Backup verification failed, source retained")
+    if delete_after:
+        source.unlink()
+    return target
+
+
 def pull_notes(sd, destination_dir, delete_after=False):
-    destination_dir = Path(destination_dir).expanduser().resolve()
-    destination_dir.mkdir(parents=True, exist_ok=True)
-    pulled = 0
-    deleted = 0
-    for source in sorted(visible_files(sd / "notes", ".txt"), key=lambda path: path.name.casefold()):
-        atomic_copy(source, destination_dir / source.name) if not (destination_dir / source.name).exists() else \
-            atomic_replace_text(destination_dir / source.name, source.read_text(encoding="utf-8", errors="replace"))
-        pulled += 1
-        print(f"PULL NOTE {source.name}")
-        if delete_after:
-            source.unlink()
-            deleted += 1
-            print(f"DELETE NOTE {source.name}")
-    print(f"OK NOTES PULL pulled={pulled} deleted={deleted}")
+    directory = Path(destination_dir).expanduser().resolve()
+    directory.mkdir(parents=True, exist_ok=True)
+    files = visible_files(sd / "notes", ".txt")
+    for source in files:
+        backup_version(source, directory, delete_after)
+    print(f"OK NOTES PULL pulled={len(files)} deleted={len(files) if delete_after else 0}")
 
 
 def pull_recordings(sd, destination_dir, delete_after=False):
-    destination_dir = Path(destination_dir).expanduser().resolve()
-    destination_dir.mkdir(parents=True, exist_ok=True)
-    source_dirs = [sd / "rec", sd / "recordings"]
+    directory = Path(destination_dir).expanduser().resolve()
+    directory.mkdir(parents=True, exist_ok=True)
     pulled = 0
-    deleted = 0
-    seen = set()
-    for directory in source_dirs:
-        for source in sorted(path for path in visible_files(directory) if path.suffix.lower() in (".wav", ".pcm")):
-            if source.name in seen:
-                continue
-            seen.add(source.name)
-            destination = destination_dir / source.name
-            if destination.exists():
-                destination.unlink()
-            atomic_copy(source, destination)
-            pulled += 1
-            print(f"PULL REC {source.name}")
-            if delete_after:
-                source.unlink()
-                deleted += 1
-                print(f"DELETE REC {source.name}")
-    print(f"OK RECORDINGS pulled={pulled} deleted={deleted}")
+    for folder in ("rec", "recordings"):
+        for source in visible_files(sd / folder):
+            if source.suffix.lower() in (".wav", ".pcm"):
+                backup_version(source, directory, delete_after)
+                pulled += 1
+    print(f"OK RECORDINGS pulled={pulled} deleted={pulled if delete_after else 0}")
 
 
 def deploy_mirror_to_sd(sd, mirror_root, section):
@@ -860,26 +853,48 @@ def deploy_mirror_to_sd(sd, mirror_root, section):
         if not path.is_file() or path.is_symlink():
             raise RuntimeError(f"Missing mirror payload: {name}")
         rows.append((path, title, file_sha256(path)))
+    publish_rows(sd, section, rows)
+
+
+def publish_rows(sd, section, rows):
+    destination = Path(sd).resolve() / section
+    index_name, suffix, prefix = ("INDEX.TXT", ".mp3", "M") if section == "music" else ("BOOKS.IDX", ".txt", "B")
     if not rows:
         raise RuntimeError("Empty mirror; refusing to clear destination")
     destination.mkdir(parents=True, exist_ok=True)
     index = destination / index_name
     backup = destination / ("INDEX.BAK" if section == "music" else "BOOKS.BAK")
     retired = destination / ".abvx-retired"
+    recovery = destination / ".abvx-recovery.json"
     if not index.exists() and backup.exists():
+        if not recovery.exists():
+            raise RuntimeError("Legacy recovery index lacks hashes. Restore from a verified mirror.")
+        proof = json.loads(recovery.read_text())
+        if file_sha256(backup).hex() != proof["index"]:
+            raise RuntimeError("Recovery index digest mismatch")
         for name in read_index(backup):
             if not re.fullmatch(r"[A-Za-z0-9_]{1,8}\.[A-Za-z0-9]{1,3}", name):
                 raise RuntimeError("Invalid recovery index")
-            if not (destination / name).exists() and (retired / name).is_file():
-                atomic_copy(retired / name, destination / name)
+            target = destination / name
+            candidate = target if target.exists() else retired / name
+            if candidate.is_symlink() or not candidate.is_file() or file_sha256(candidate).hex() != proof["files"].get(name):
+                raise RuntimeError(f"Recovery payload mismatch: {name}")
+            if not target.exists():
+                atomic_copy(candidate, target)
+                if file_sha256(target).hex() != proof["files"][name]:
+                    raise RuntimeError("Recovery copy mismatch")
         atomic_copy(backup, index)
     old_rows = read_index(index)
     existing = [p for p in visible_files(destination, suffix) if p.name != index_name and not p.is_symlink()]
+    hashes = {path.name.upper(): file_sha256(path) for path in existing}
     by_hash = {}
     for path in sorted(existing):
-        by_hash.setdefault(file_sha256(path), path.name)
+        by_hash.setdefault(hashes[path.name.upper()], path.name)
+    reserved = set(read_index(backup)) | set(old_rows)
+    if len({row[2] for row in rows}) > 256:
+        print("Library exceeds 256 items. Use library pages on rc5.")
     additions = {digest: path for path, _, digest in rows if digest not in by_hash}
-    required = sum(p.stat().st_size for p in additions.values()) + source_index.stat().st_size * 3 + 65536
+    required = sum(p.stat().st_size for p in additions.values()) + sum(len(t.encode()) + 100 for _, t, _ in rows) * 3 + 65536
     if shutil.disk_usage(destination).free < required:
         raise RuntimeError("Not enough space for safe sync; old library preserved")
     new_rows = {}
@@ -887,12 +902,14 @@ def deploy_mirror_to_sd(sd, mirror_root, section):
     for source, title, digest in rows:
         name = by_hash.get(digest)
         if name is None:
-            name = next_numbered_name(destination, prefix, suffix[1:].upper(), 9999)
+            name = next_numbered_name(destination, prefix, suffix[1:].upper(), 9999, reserved)
             atomic_copy(source, destination / name)
             if file_sha256(destination / name) != digest:
                 raise RuntimeError(f"Copy verification failed: {name}; old index preserved")
             by_hash[digest] = name
             copied += 1
+        if section == "books":
+            title = "|".join(title.split("|")[:3]) + "|" + digest.hex()
         new_rows[name] = title
     content = "".join(f"{name}|{title}\n" for name, title in sorted(new_rows.items()))
     previous = index.read_bytes() if index.exists() else None
@@ -909,7 +926,11 @@ def deploy_mirror_to_sd(sd, mirror_root, section):
     # Keep previous index and its payloads through this publication. Recovery
     # after media removal uses the backup rather than an invented empty index.
     if previous is not None:
-        atomic_replace_bytes(backup, previous)
+        if all(name in hashes for name in old_rows):
+            proof = {"index": hashlib.sha256(previous).hexdigest(),
+                     "files": {name: hashes[name].hex() for name in old_rows}}
+            atomic_replace_bytes(backup, previous)
+            atomic_replace_text(recovery, json.dumps(proof, sort_keys=True))
     atomic_replace_text(index, content)
     if index.read_text(encoding="utf-8") != content:
         raise RuntimeError("Index verification failed; recovery index retained")

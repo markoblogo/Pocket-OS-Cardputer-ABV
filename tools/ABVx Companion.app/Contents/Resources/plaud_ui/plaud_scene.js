@@ -38,7 +38,16 @@ export async function attachPlaud(ctx){
   else{sc.fillStyle=recording?'#ff665c':'#dce4df';sc.font='bold 32px monospace';sc.fillText(recording?'● REC':'SAVED',25,46);sc.fillStyle='#f0f3e8';sc.font='bold 92px monospace';sc.fillText(timer(elapsed),25,145);sc.fillStyle='#bdcbd0';sc.font='25px monospace';sc.fillText(`◇ ${c?.highlights?.length||0}`,25,195)}displayTexture.needsUpdate=true;
  }
  function timer(value){return `${String(Math.floor(value/60)).padStart(2,'0')}:${String(Math.floor(value%60)).padStart(2,'0')}`}
- async function refresh(){state=await api('state');if(!selected||!state.sessions[selected])selected=state.selected_session||'';
+ const drafts=new Map(),fields=['note','recordingId','transcript','summary'];
+ let generation=0;
+ function selectSession(id){
+  if(selected===id)return;
+  if(selected)drafts.set(selected,fields.map(k=>$(k).value));
+  selected=id;generation++;
+  fields.forEach((k,i)=>{$(k).value=drafts.get(id)?.[i]??''});
+  for(const k of ['transcriptFile','summaryFile','cardputerFile'])$(k).value='';
+ }
+ async function refresh(){state=await api('state');if(!selected||!state.sessions[selected])selectSession(state.selected_session||'');
   const current=$('sessions').value;$('sessions').replaceChildren();for(const s of Object.values(state.sessions).reverse()){const o=document.createElement('option');o.value=s.id;o.textContent=s.title;$('sessions').append(o)}$('sessions').value=selected;
   if(state.seq>seenSeq){if(state.events.some(e=>e.seq>seenSeq&&e.kind.startsWith('capture.')))ackPulse=performance.now()+180;seenSeq=state.seq}
   const capture=state.capture,active=capture?.state==='recording';if(active)$('source').value=capture.sourceId;
@@ -74,12 +83,12 @@ export async function attachPlaud(ctx){
   $('plaudLabel').textContent=`PLAUD · FUNCTIONAL SIMULATION · ${capture?.sourceId==='mac_microphone'?'MAC MICROPHONE':'DEMO FIXTURE'}`;
   const firmware=cardputerState();$('cardLabel').textContent=firmware.online===true&&firmware.frames>0?`CARDPUTER · LIVE FIRMWARE · frame ${firmware.frames}`:'CARDPUTER · QEMU OFFLINE';paint();return state;
  }
- $('sessions').onchange=()=>{selected=$('sessions').value;refresh().catch(fail)};
+ $('sessions').onchange=()=>{selectSession($('sessions').value);refresh().catch(fail)};
  $('enableLink').onclick=()=>api('enable',{enabled:!state?.enabled}).then(refresh).catch(fail);
- $('newSession').onclick=()=>command('session',{title:$('sessionTitle').value}).then(r=>{selected=r.sessionId;return refresh()}).catch(fail);
- for(const [id,provider] of [['addNote','mac_note'],['addMarker','cardputer_marker']])$(id).onclick=()=>command('note',{text:$('note').value,provider}).then(()=>{$('note').value=''}).catch(fail);
- for(const kind of ['transcript','summary'])$(kind+'File').onchange=async e=>{try{const f=e.target.files[0];if(f.size>2*1024*1024)throw Error('File exceeds 2 MiB');$(kind).value=await f.text()}catch(e){fail(e)}};
- $('cardputerFile').onchange=async e=>{try{const f=e.target.files[0];if(!f||f.size>16384)throw Error('Session must be TXT, at most 16 KiB');const r=await command('cardputer_import',{text:await f.text()});$('error').textContent=r.sourceState==='closed'?'Cardputer session imported':'Unfinished session imported; review it before combining'}catch(e){fail(e)}};
+ $('newSession').onclick=()=>command('session',{title:$('sessionTitle').value}).then(r=>{selectSession(r.sessionId);return refresh()}).catch(fail);
+ for(const [id,provider] of [['addNote','mac_note'],['addMarker','cardputer_marker']])$(id).onclick=()=>{const rev=generation,text=$('note').value;command('note',{text,provider}).then(()=>{if(rev===generation&&$('note').value===text)$('note').value=''}).catch(fail)};
+ for(const kind of ['transcript','summary'])$(kind+'File').onchange=async e=>{try{const rev=generation,f=e.target.files[0];if(!f)return;if(f.size>2*1024*1024)throw Error('File exceeds 2 MiB');const text=await f.text();if(rev===generation&&e.target.files[0]===f)$(kind).value=text}catch(e){fail(e)}};
+ $('cardputerFile').onchange=async e=>{try{const rev=generation,f=e.target.files[0];if(!f)return;if(!f||f.size>16384)throw Error('Session must be TXT, at most 16 KiB');const text=await f.text();if(rev!==generation||e.target.files[0]!==f)return;const r=await command('cardputer_import',{text});$('error').textContent=r.sourceState==='closed'?'Cardputer session imported':'Unfinished session imported; review it before combining'}catch(e){fail(e)}};
  $('importExport').onclick=()=>{const parts={};for(const k of ['transcript','summary'])if($(k).value.trim())parts[k]=$(k).value;command('import',{recordingId:$('recordingId').value,parts}).catch(fail)};
  $('importVirtual').onclick=async()=>{try{const result=await api('cardputer/import-notes',{sessionId:selected});await refresh();$('error').textContent=`Imported ${result.count} file(s) from virtual Cardputer SD; no physical device used`}catch(e){fail(e)}};
  $('export').onclick=async()=>{try{const r=await fetch('/api/plaud/export?id='+encodeURIComponent(selected),{headers:{'X-ABVX-Token':token}});if(!r.ok)throw Error((await r.json()).error);const url=URL.createObjectURL(await r.blob()),a=document.createElement('a');a.href=url;a.download='pocket-session.zip';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)}catch(e){fail(e)}};
@@ -136,7 +145,7 @@ export async function attachPlaud(ctx){
 
  }
  async function demo(){if(!state?.enabled)throw Error('Enable PLAUD Link first');if(state.capture?.state==='recording')throw Error('Stop the current capture first');if(mode!=='plaud'&&!cardputerState().frames)throw Error('Start Cardputer first');
-  const s=await command('session',{title:'DEMO · Interview and personal notes'});selected=s.sessionId;$('source').value='plaud_fixture';if(mode!=='plaud'){await window.PocketEmulator.press('space');await new Promise(r=>setTimeout(r,400))}
+  const s=await command('session',{title:'DEMO · Interview and personal notes'});selectSession(s.sessionId);$('source').value='plaud_fixture';if(mode!=='plaud'){await window.PocketEmulator.press('space');await new Promise(r=>setTimeout(r,400))}
   const actions=mode==='plaud'?[{at:1,action:'start'},{at:4,action:'highlight'},{at:6,note:'DEMO: Check the project detail at this point.'},{at:11,action:'stop'}]:[
    {at:.3,key:'up'},{at:.9,key:'up'},{at:1.6,key:'enter'},
    {at:3,key:'enter'},{at:4,action:'start'},{at:6,key:'enter'},
