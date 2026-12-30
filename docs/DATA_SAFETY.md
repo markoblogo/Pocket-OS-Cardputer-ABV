@@ -1,4 +1,8 @@
-# Data safety contract (0.3.0-rc6)
+# Data safety contract (0.3.0-rc7)
+
+**Migrated ADV devices** — follow [OTA1](WIRELESS_ADV.md). Generic USB
+flash commands can overwrite the dual-slot layout. Retain the private full
+backup. Avoid serial monitors until the new slot is confirmed on the device.
 
 ## Internal flash
 
@@ -54,10 +58,35 @@ CLI pipeline and Companion imports use a cross-process storage lock. Always wait
 for job success and safely eject the SD before unplugging. A count alone does not
 prove content integrity; successful sync verifies copied payload hashes.
 
+## Transfer Wi-Fi review
+
+Companion restricts the connection to the device AP (loopback for tests),
+disables redirects and proxy forwarding, and rechecks the plan and device ID
+before applying selected changes. The device identifier is a consistency
+check, not cryptographic authentication. Only join the intended AP.
+Uploads use 2 KiB chunks and read-back comparison. Updated firmware exposes
+free space through `/api/status?storage=1` and verifies the staged SHA-256
+before rename through `/api/upload-verified`. Legacy rc6 reports unknown space
+and supports comparison only after publication. If read-back fails, inspect
+the destination. Companion will not silently overwrite it on retry.
+A batch can complete partially. Retry with a new preview after reconnecting.
+
+## Private HOME preview
+
+One SSID and password are kept in unencrypted NVS after a successful join.
+The [discovery preview](WIRELESS_ADV.md#trust-and-storage) also stores the
+TLS identity and link token there. H → P → Enter revokes all paired Macs.
+Use Transfer → H → F → Enter on the starred row to forget the active profile.
+Treat full device backups as private, including after forgetting a network.
+USB setup requires a trusted local cable. Never include a password, QR image
+or serial capture in source, a build or a support report.
+
 ## Voice and flash
 
 Read-only device endpoints expose internal WAVs only while Transfer is open.
-The AP uses a generated password displayed on device (changes after reboot).
+The AP generates its password each time Transfer starts. New firmware also
+randomizes the network suffix to avoid stale cached keys. Credentials appear
+only on the active Transfer screen. Avoid recording that screen in demos.
 Companion verifies device hashes, writes durable content-addressed backups and
 records the inventory only after every WAV is saved. Device files are not deleted.
 Companion Flash runs a fresh offload first and fails closed if it cannot complete.
@@ -79,3 +108,13 @@ verify existing hashes and retain changed versions. Manual exports are not verif
 cloud identities. ZIP export includes the chosen session's attachments. Local
 model captures and prepared Framewright materials do not authorize any transfer.
 See [PLAUD Link](PLAUD_LINK.md) for storage paths and the separate physical gates.
+
+### Wi-Fi Books in RC7
+
+Upload is additive. Only the exact /books/BOOKS.IDX target accepts an
+existing file with a matching base digest. The main loop checks the old
+digest twice and verifies the staged bytes before publication. ABVXUP.TMP,
+ABVXIDX.TXN and ABVXIDX.BAK are reserved. With a pending marker, Reader
+scan or storage inspection restores the previous index if the new one is
+absent, or finishes cleanup if the published index is present. This cannot
+repair physical FAT corruption. BOOKS.BAK belongs to SD mirror recovery.

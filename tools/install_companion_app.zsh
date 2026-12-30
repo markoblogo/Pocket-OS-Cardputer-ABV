@@ -32,8 +32,9 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleIconFile</key><string>ABVx.icns</string>
 <key>CFBundleShortVersionString</key><string>0.3.0</string>
-<key>CFBundleVersion</key><string>6</string>
-<key>ABVxReleaseVersion</key><string>0.3.0-rc6</string>
+<key>CFBundleVersion</key><string>7</string>
+<key>ABVxReleaseVersion</key><string>0.3.0-rc7</string>
+<key>NSLocalNetworkUsageDescription</key><string>Find your Cardputer while Transfer HOME is open and verify the paired device before syncing.</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSMicrophoneUsageDescription</key><string>PLAUD Link records the Mac microphone locally only after you choose Start and confirm.</string>
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
@@ -41,6 +42,9 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 PLIST
 /usr/libexec/PlistBuddy -c "Add :ABVxPython string $PYTHON" "$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Add :ABVxProjectRoot string $ROOT" "$APP/Contents/Info.plist"
+if [[ "${ABVX_LOCAL_EMULATOR:-0}" == 1 || "${ABVX_LOCAL_EMULATOR:-0}" == media ]]; then
+  "$PYTHON" "$ROOT/tools/emulator/bundle_local.py" "$APP"
+fi
 codesign --force --deep --sign - "$APP"
 ditto "$APP" "$DEST"
 print "Installed: $DEST"

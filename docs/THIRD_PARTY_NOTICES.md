@@ -2,8 +2,13 @@
 
 - M5Unified: keep `components/M5Unified/LICENSE` with source distributions.
 - M5GFX: keep `components/M5GFX/LICENSE` with source distributions.
-- minimp3 and the Adafruit TCA8418 port: retain source notices; audit redistribution
-  notices before promoting the candidate to a broad catalog release.
+- minimp3 public domain dedication in `components/minimp3/minimp3.h`.
+- Adafruit TCA8418 port under BSD terms in `main/lib/adafruit_tca8418/license.txt`.
+- Flite and CMUdict pronunciation data in `main/speech/NOTICE`. The factory
+  firmware includes these data. Keep FIRMWARE-NOTICES.txt with binaries.
+- USTM-1 engine and weights are in the source checkout under
+  `main/ustm/vendor/LICENSE` (Apache-2.0). Only opt-in builds include them.
+  Neither the factory firmware nor Companion source kit contains the weights.
 - Optional parakeet-mlx and NVIDIA/MLX-community model weights are installed
   separately. Their own licenses/model cards apply; weights are not bundled.
 

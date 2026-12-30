@@ -25,21 +25,32 @@ def device_url(url):
     return url.rstrip("/")
 
 
-def fetch(url, limit):
+def fetch(url, limit, data=None, timeout=20):
     # Never follow a device-controlled redirect out of the local connection.
     class NoRedirect(urllib.request.HTTPRedirectHandler):
         def redirect_request(self, *args, **kwargs):
             return None
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
-    with opener.open(url, timeout=20) as response:
+    if data is not None and urllib.parse.urlsplit(url).path == "/api/ota":
+        url = urllib.request.Request(url, headers={"Content-Type": "application/octet-stream"})
+    with opener.open(url, data=data, timeout=timeout) as response:
         data = response.read(limit + 1)
+        if response.length:
+            raise RuntimeError("Incomplete device response")
     if len(data) > limit:
         raise RuntimeError("Device response exceeds limit")
     return data
 
 
+def _voice_read(url, route, limit):
+    # Wi-Fi sessions own the transport, including certificate and PIN checks.
+    if callable(url):
+        return url("voice/" + route, limit=limit)
+    return fetch(device_url(url) + "/api/voice/" + route, limit)
+
+
 def inventory(url):
-    payload = json.loads(fetch(device_url(url) + "/api/voice/list", 256 * 1024))
+    payload = json.loads(_voice_read(url, "list", 256 * 1024))
     if payload.get("version") != 1 or not re.fullmatch(r"[0-9a-f]{12}", payload.get("device_id", "")):
         raise RuntimeError("Unsupported Voice inventory")
     files = payload.get("files")
@@ -51,11 +62,15 @@ def inventory(url):
         if not re.fullmatch(r"REC[0-9]{5}\.WAV", name) or name in seen or type(size) is not int or not 44 <= size <= MAX_VOICE_BYTES or not re.fullmatch(r"[0-9a-f]{64}", digest):
             raise RuntimeError("Invalid recording metadata; backup not acknowledged")
         seen.add(name)
-    return payload
+    # Only verified inventory fields belong in a persistent Voice receipt.
+    return {"version": 1, "device_id": payload["device_id"],
+            "files": [{k: item[k] for k in ("name", "size", "sha256")} for item in files]}
 
 
-def offload(destination, url=DEVICE_URL):
+def offload(destination, url=DEVICE_URL, expected=None, report=print):
     data = inventory(url)
+    if expected is not None and data["device_id"] != expected:
+        raise RuntimeError("Device changed. Preview again.")
     destination = Path(destination) / data["device_id"]
     destination.mkdir(parents=True, exist_ok=True)
     copied = 0
@@ -63,7 +78,7 @@ def offload(destination, url=DEVICE_URL):
         target = destination / (item["sha256"] + ".wav")
         if target.exists() and target.stat().st_size == item["size"] and core.file_sha256(target).hex() == item["sha256"]:
             continue
-        payload = fetch(device_url(url) + "/api/voice/download?name=" + item["name"], MAX_VOICE_BYTES)
+        payload = _voice_read(url, "download?name=" + item["name"], MAX_VOICE_BYTES)
         if len(payload) != item["size"] or hashlib.sha256(payload).hexdigest() != item["sha256"]:
             raise RuntimeError(f"Voice verification failed: {item['name']}")
         if payload[:4] != b"RIFF" or payload[8:12] != b"WAVE":
@@ -74,7 +89,7 @@ def offload(destination, url=DEVICE_URL):
         copied += 1
     receipt = {**data, "state": "transferred", "copied": copied, "originals_retained": True}
     core.atomic_replace_text(destination / "offload.json", json.dumps(receipt, indent=2))
-    print(f"VOICE verified={len(data['files'])} copied={copied} device={data['device_id']}", flush=True)
+    report(f"VOICE verified={len(data['files'])} copied={copied} device={data['device_id']}")
     return receipt
 
 

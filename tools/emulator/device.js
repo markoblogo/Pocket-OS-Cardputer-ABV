@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 const studio=Boolean(document.querySelector('[data-studio]')),studioMode=['plaud','cardputer','combined'].includes(new URLSearchParams(location.search).get('mode'))?new URLSearchParams(location.search).get('mode'):'combined';
-const apiBase=studio?'/api/plaud/cardputer':'';
-function firmwareFetch(path,options={}){return fetch(apiBase+path,{...options,headers:{...(options.headers||{}),...(studio?{'X-ABVX-Token':window.PLAUD_TOKEN}:{})}})}
+const integrated=studio||location.pathname==='/emulator/';
+const apiBase=integrated?'/api/plaud/cardputer':'';
+function firmwareFetch(path,options={}){return fetch(apiBase+path,{...options,headers:{...(options.headers||{}),...(integrated?{'X-ABVX-Token':window.PLAUD_TOKEN}:{})}})}
 const canvas=document.querySelector('#device'),status=document.querySelector('#status'),error=document.querySelector('#error');
 const renderer=new THREE.WebGLRenderer({canvas,antialias:true,preserveDrawingBuffer:true});
 renderer.setSize(studio?1920:1600,studio?1080:1000,false);renderer.setPixelRatio(1);
@@ -81,10 +82,22 @@ async function updateHostMusic(music){
 hostPlayer.onended=()=>{if(hostMusicFile.toLowerCase().endsWith('.mp3'))press('right').catch(e=>error.textContent=e.message)};
 window.PocketHostAudio={state:()=>({source:'host_media_output',file:hostMusicFile,playing:!hostPlayer.paused,time:hostPlayer.currentTime,volume:hostPlayer.volume}),element:hostPlayer};
 function animate(now){requestAnimationFrame(animate);if(now-lastRender<1000/30)return;lastRender=now;for(const [name,n] of keys){const active=held.has(name)||(pulses.get(name)||0)>now;n.position.y=rest.get(name)-(active?.65:0);n.material.emissive.set(active?'#ff8b38':'#000');n.material.emissiveIntensity=active?.6:0}controls.update();renderer.render(scene,camera)}requestAnimationFrame(animate);
-async function poll(){try{const r=await firmwareFetch('/state',{cache:'no-store'});if(!r.ok)throw Error('Firmware unavailable');if(r.ok){const s=await r.json();lastState={...s,online:true};frame=s.frames;cable.visible=s.host_audio?.route==='headphones';for(const e of s.keys||[]){if(e.seq<=lastSeq)continue;lastSeq=e.seq;const name=e.row===4?'BUTTON_GO':`KEY_${e.row}_${e.col}`;if(e.down){held.add(name);pulses.set(name,performance.now()+450);animations++}else held.delete(name);if(recording)reportEvents.push(e)}
- if(!recording)status.textContent=`LIVE / frame ${frame} / keys ${lastSeq} / 56 + Go / Mac: ${s.host_audio?.route||'unknown'}${s.music?.playing?' / HOST AUDIO':''}`;
+let suspended=false, pendingPoll=null;
+window.setVirtualBoardPaused=async value=>{
+ suspended=value;
+ if(value){
+  await pendingPoll;
+  await updateHostMusic(null);
+ }else if(!pendingPoll)poll();
+};
+function poll(){
+ if(suspended||pendingPoll)return;
+ pendingPoll=readBoard().finally(()=>{pendingPoll=null;if(!suspended)setTimeout(poll,100)});
+}
+async function readBoard(){try{const r=await firmwareFetch('/state',{cache:'no-store'});if(!r.ok)throw Error('Firmware unavailable');if(r.ok){const s=await r.json();lastState={...s,online:true};frame=s.frames;cable.visible=s.host_audio?.route==='headphones';for(const e of s.keys||[]){if(e.seq<=lastSeq)continue;lastSeq=e.seq;const name=e.row===4?'BUTTON_GO':`KEY_${e.row}_${e.col}`;if(e.down){held.add(name);pulses.set(name,performance.now()+450);animations++}else held.delete(name);if(recording)reportEvents.push(e)}
+ if(!recording)status.textContent=integrated&&!studio ? `LIVE · ${frame} frames · ${lastSeq} key events` : `LIVE / frame ${frame} / keys ${lastSeq} / 56 + Go / Mac: ${s.host_audio?.route||'unknown'}${s.music?.playing?' / HOST AUDIO':''}`;
  if(s.music)updateHostMusic(s.music).catch(e=>error.textContent=e.message);
- const image=await firmwareFetch('/frame.png',{cache:'no-store'});if(image.ok){const bitmap=await createImageBitmap(await image.blob());lcdContext.drawImage(bitmap,0,0);bitmap.close();texture.needsUpdate=true}}}catch(e){lastState={...lastState,online:false};status.textContent='Emulator unavailable'}setTimeout(poll,100)}if(!studio||studioMode!=='plaud')poll();
+ const image=await firmwareFetch('/frame.png',{cache:'no-store'});if(image.ok){const bitmap=await createImageBitmap(await image.blob());lcdContext.drawImage(bitmap,0,0);bitmap.close();texture.needsUpdate=true}}}catch(e){lastState={...lastState,online:false};status.textContent='Emulator unavailable'}}if(!studio||studioMode!=='plaud')poll();
 const ray=new THREE.Raycaster(),pointer=new THREE.Vector2();let downPoint;
 canvas.addEventListener('pointerdown',e=>downPoint=[e.clientX,e.clientY]);
 canvas.addEventListener('pointerup',e=>{if(!downPoint||Math.hypot(e.clientX-downPoint[0],e.clientY-downPoint[1])>5)return;const box=canvas.getBoundingClientRect();pointer.set((e.clientX-box.left)/box.width*2-1,-(e.clientY-box.top)/box.height*2+1);ray.setFromCamera(pointer,camera);const hit=ray.intersectObjects([...keys.values()])[0];if(hit){const name=hit.object.name;if(name==='BUTTON_GO')press('go');else if(name==='BUTTON_RESET')press('reset');else{const [,r,c]=name.split('_');const k=rows[+r][+c];if(['fn','shift','ctrl','alt','opt'].includes(k)){const active=sticky.has(k);press(k,active?'up':'down');if(active)sticky.delete(k);else sticky.add(k)}else press(k)}}});
@@ -114,8 +127,8 @@ async function record(seconds=12,actions=[]){
  }finally{if(recorder.state!=='inactive')recorder.stop();timers.forEach(clearTimeout);stream.getTracks().forEach(t=>t.stop());recording=false;document.querySelector('#record').disabled=false}
 }
 window.PocketEmulator.record=record;
-document.querySelector('#record').onclick=()=>record().catch(e=>error.textContent=e.message);
+if(document.querySelector('#record'))document.querySelector('#record').onclick=()=>record().catch(e=>error.textContent=e.message);
 
-document.querySelector('#demo').onclick=async()=>{try{const actions=await (await fetch('/demo-games.json')).json();document.querySelector('#demo').disabled=true;await press('space');await new Promise(r=>setTimeout(r,400));await record(18,actions)}catch(e){error.textContent=e.message}finally{document.querySelector('#demo').disabled=false}};
+if(document.querySelector('#demo'))document.querySelector('#demo').onclick=async()=>{try{const actions=await (await fetch('/demo-games.json')).json();document.querySelector('#demo').disabled=true;await press('space');await new Promise(r=>setTimeout(r,400));await record(18,actions)}catch(e){error.textContent=e.message}finally{document.querySelector('#demo').disabled=false}};
 
 if(studio){const {attachPlaud}=await import('/studio/plaud_scene.js');await attachPlaud({THREE,GLTFLoader,renderer,scene,camera,controls,canvas,deviceModel,keys,mode:studioMode,cardputerState:()=>lastState});}

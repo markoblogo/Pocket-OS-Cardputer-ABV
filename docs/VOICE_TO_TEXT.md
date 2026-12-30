@@ -17,7 +17,7 @@ installation and real-speech timing are not part of the host regression tests.
 ## Use
 
 1. Record a short note with R. Stop and save.
-2. Open Transfer and start its AP. Join ABVX-Cardputer on Mac using the on-screen password.
+2. Open Transfer and start its AP. Join the displayed ABVX-Cardputer network, including any suffix, on Mac using the on-screen password.
 3. In Companion choose SYNC VOICE. Wait for the background job to finish successfully.
 4. Choose TRANSCRIBE VOICE. If weights are not cached, return the Mac to an internet-connected network first.
 5. Read Markdown in `~/ABVxCompanionBackup/Voice/<device-id>/`.

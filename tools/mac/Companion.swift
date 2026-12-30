@@ -3,6 +3,7 @@ import WebKit
 
 final class Companion: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, NSWindowDelegate {
     var window: NSWindow!
+    var dashboardFrame: NSRect?
     var web: WKWebView!
     var server: Process?
     var log: FileHandle?
@@ -13,12 +14,14 @@ final class Companion: NSObject, NSApplicationDelegate, WKNavigationDelegate, WK
         NSApp.setActivationPolicy(.regular)
         let menu = NSMenu(); let item = NSMenuItem(); menu.addItem(item)
         let submenu = NSMenu(); submenu.addItem(withTitle: "Quit Cardputer Companion", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"); item.submenu = submenu; NSApp.mainMenu = menu
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: ProcessInfo.processInfo.environment["ABVX_CAPTURE_ROOT"] == nil ? 1000 : 1280, height: ProcessInfo.processInfo.environment["ABVX_CAPTURE_ROOT"] == nil ? 760 : 720), styleMask: [.titled,.closable,.miniaturizable,.resizable], backing: .buffered, defer: false)
-        window.title = "Cardputer Companion"; window.minSize = NSSize(width: 540, height: 550)
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: ProcessInfo.processInfo.environment["ABVX_CAPTURE_ROOT"] == nil ? 780 : 1280, height: ProcessInfo.processInfo.environment["ABVX_CAPTURE_ROOT"] == nil ? 405 : 720), styleMask: [.titled,.closable,.miniaturizable,.resizable], backing: .buffered, defer: false)
+        window.title = "Cardputer Companion"; window.contentMinSize = NSSize(width: 540, height: 400)
         window.delegate = self
-        web = WKWebView(); web.navigationDelegate = self; web.uiDelegate = self; window.contentView = web
+        let config = WKWebViewConfiguration()
+        config.mediaTypesRequiringUserActionForPlayback = []
+        web = WKWebView(frame: .zero, configuration: config); web.navigationDelegate = self; web.uiDelegate = self; window.contentView = web
         window.center(); window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
-        web.loadHTMLString("<html><body style='font:18px -apple-system;padding:50px;background:#f5f5f0'><h2>Cardputer Companion</h2><p>Starting application…</p></body></html>", baseURL:nil)
+        web.loadHTMLString("<html><body style='font:12px monospace;padding:14px;background:#111;color:#0f0'><h2>Cardputer Companion</h2><p>Starting application…</p></body></html>", baseURL:nil)
         start()
     }
     func start() {
@@ -37,6 +40,7 @@ final class Companion: NSObject, NSApplicationDelegate, WKNavigationDelegate, WK
             env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
             if let project = Bundle.main.object(forInfoDictionaryKey:"ABVxProjectRoot") as? String { env["ABVX_PROJECT_ROOT"] = project }
             env["PYTHONUNBUFFERED"] = "1"
+            env["PYTHONDONTWRITEBYTECODE"] = "1"
             process.environment=env;process.currentDirectoryURL=resources
             process.standardOutput=log;process.standardError=log
             server=process;try process.run();waitForServer()
@@ -70,6 +74,24 @@ final class Companion: NSObject, NSApplicationDelegate, WKNavigationDelegate, WK
     }
     // Explicit, local review capture of this app's own WebKit surface only.
     func webView(_ webView:WKWebView,didFinish navigation:WKNavigation!) {
+        if ProcessInfo.processInfo.environment["ABVX_CAPTURE_ROOT"] == nil,
+           let url=webView.url, url.host=="127.0.0.1", !window.styleMask.contains(.fullScreen) {
+            if url.path=="/" || url.path.isEmpty {
+                if let original=dashboardFrame {
+                    window.setFrame(original, display:true)
+                    dashboardFrame=nil
+                }
+            } else if url.path.hasPrefix("/emulator") || url.path.hasPrefix("/studio") {
+                if dashboardFrame == nil { dashboardFrame=window.frame }
+                let visible=window.screen?.visibleFrame ?? window.frame
+                let height=min(visible.height, max(window.frame.height,url.path.hasPrefix("/studio") ? 790 : 630))
+                let width=min(visible.width,max(window.frame.width,920))
+                let frame=NSRect(x:min(max(visible.minX,window.frame.midX-width/2),visible.maxX-width),
+                                 y:min(max(visible.minY,window.frame.maxY-height),visible.maxY-height),
+                                 width:width,height:height)
+                window.setFrame(frame, display:true)
+            }
+        }
         guard !captureStarted,webView.url?.path == "/",
               let destination=ProcessInfo.processInfo.environment["ABVX_CAPTURE_ROOT"] else{return}
         captureStarted=true

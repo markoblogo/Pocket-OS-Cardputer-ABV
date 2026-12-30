@@ -59,5 +59,15 @@ jobs:
             build/release/cardputer-abvx-minimal.bin
             build/release/bootloader.bin
             build/release/partition-table.bin
+            build/release/FIRMWARE-NOTICES.txt
             build/release/SHA256SUMS.txt
             build/release/ABVx-Companion-*-source.zip
+      - name: Compile OTA1 profiles separately from the factory release
+        shell: bash
+        run: |
+          . /opt/esp/idf/export.sh
+          python3 -c 'from pathlib import Path; from tools.firmware_versions import prepare_ota_config; prepare_ota_config(Path("."))'
+          for media in OFF ON; do
+            idf.py -B "build-ota-$media" -DPOCKET_WIRELESS=ON -DPOCKET_USTM=ON -DPOCKET_EMULATOR_MEDIA="$media" build
+            python3 tools/check_firmware_size.py "build-ota-$media/cardputer-abvx-minimal.bin" --max-bytes 2097152
+          done

@@ -3,6 +3,33 @@
 Available in rc6. See [VIDEO](VIDEO.md) for --video and --video-only. No device is flashed by these commands. The normal
 ADV build uses its physical SPI card. **Never flash an emulator-media binary.**
 
+## Local Mac app after rc6
+
+Prepare the assets in [Emulator](EMULATOR.md), install the pinned FAT helper
+and build the separate media firmware as described below. Install FFmpeg and
+ffprobe for video. Use an unused app destination.
+
+```sh
+ABVX_LOCAL_EMULATOR=media zsh tools/install_companion_app.zsh "$HOME/Applications/ABVx Companion.app"
+```
+
+1. Add files to `~/Downloads/Cardputer Local` under `Music Source`, `Books Source`
+   or `Video Source`. Video uses one level of playlists and optional top-level BOOT.
+2. Stop the emulator. Choose **Virtual SD**.
+   This builds a complete replacement from the current folders. Empty categories
+   disappear. An entirely empty library or failed build retains the previous card.
+   Unchanged video sources reuse the verified local PAV cache.
+3. Wait for **Virtual SD ready**. Open **Emulator** and check LISTEN, READ and
+   VIDEO. Stop discards the session copy, including new notes and bookmarks.
+   Export virtual PLAUD notes first if needed.
+
+The Mac stores the private image and prepared files under
+`~/Library/Application Support/ABVx Companion/VirtualSD`. FAT16 capacity is
+32–1024 MiB including overhead. Allow extra disk space for the prepared files,
+the new generation during updates, temporary conversion and the live copy.
+No automatic updates, real SD access or firmware flashing occur in this workflow.
+The public rc6 kit does not contain this profile.
+
 ## Shared source folders, separate writable media
 
 `prepare_media.py` uses the existing Companion music/book preparation pipeline,

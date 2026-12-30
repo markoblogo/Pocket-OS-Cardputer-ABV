@@ -1,6 +1,57 @@
 # Hardware acceptance: current candidate and history
 
+## Single book over HOME · 2026-12-31
+
+The existing paired ADV was discovered without PIN. A diagnostic client used
+the Companion converter and paired transport to upload Project Gutenberg
+#308 as /books/3MENBOAT.TXT. Verified finish took 100.1 s including upload
+(392,735 bytes in 192 chunks). Download matched the prepared text byte for
+byte. BOOKS.IDX was identical before and after. The Reader fallback label is
+3MENBOAT. The owner confirmed opening the title, English speech and speed reading.
+
+This exercised the existing firmware, not the RC7 binaries, DIRECT or an
+indexed Books button in Companion. Do not extrapolate to bulk media sync.
+
+## Private ADV OTA1 trial · 2026-12-30
+
+- The owner reported a prompt reply to Hi on the prior USTM-1 build.
+- USB migration verified the 8 MiB backup, fallback, new image
+  (`69c0d4909781`), bootloader and table. The unconfirmed trial rolled
+  back after reset. Slot selection was retried without rewriting the app.
+- The owner pressed OK on UPDATE CHECK and reported the main menu.
+  The next USB backup confirmed slot 1 as valid.
+- Open checks include DIRECT transfers, OTA over Wi-Fi,
+  Tab persistence and Reader word timing.
+- Owner confirmed larger Pocket AI input and speech in AI, Reader and Notes.
+
 Status: **OPEN**. Host tests and compilation do not close this gate.
+
+## Private ADV HOME setup · 2026-12-30
+
+- Verified another full-flash backup. Installed the scan build
+  (`0a2b41dd33e4`) in slot 0. Readback checks covered slot 1, Voice,
+  bootloader, partition table, NVS and both OTA selection records.
+- Owner confirmed the trial. The device acknowledged the USB setup frame
+  and entered profile review. Owner subsequently observed HOME / Saved.
+- Manual HOME sync completed. Companion reported three notes transferred
+  to Mac, ten Voice recordings copied and verified, clock confirmed and
+  originals retained. This was a sync job, separate from firmware staging.
+- Companion staged ADV `6c1939acc097` over HOME after verifying all ten
+  recordings. Subsequent discovery and remembered pairing worked on ADV.
+
+## Remembered HOME · 2026-12-31
+
+- The Mac discovered the saved device after re-entry. Two initial HTTPS
+  handshakes reset before authentication. The cause remains unconfirmed.
+- After BtnRst the saved link completed two read-only previews without PIN.
+  After GO, Transfer, H and rejoining without reset, two more passed.
+  The restarted Companion with the retry patch also completed Preview.
+- No new uploads or firmware writes were part of the reconnect checks.
+  Repeat across longer sessions and DHCP address changes.
+- After the large-label update, the owner confirmed both the larger
+  network names and PIN-free reconnection on the physical ADV.
+  Companion pair `fa070a51` (ADV digest prefix `73d857ffab9a`) was
+  prepared for this check. The running image was not read back.
 
 ## Buffered VIDEO pilot · 2026-12-13
 
@@ -44,9 +95,10 @@ evidence for every row. Never publish private recordings, tracks or credentials.
 | Voice | Three recordings, playback, verified Wi-Fi export, second export copies zero, originals retained | Pending |
 | Transfer | New displayed password after restart; staged small/large uploads; interrupted upload recovery | Pending |
 | Persistence | Inbox recovery across reboot and controlled power interruption without auto-format | Pending |
-| GNSS/Journey | UART/NMEA/outdoor fix, stale-fix rejection, reconnect without bridged points | Paused by owner |
-| Endurance | Core media/capture session; Journey plus Music separately after GNSS works | Pending |
-| Power | Settled battery observations with USB disconnected, with and without Music/GNSS load | Pending |
+| Endurance | Core media/capture session | Pending |
+| Power | Settled battery observations with USB disconnected, with and without Music load | Pending |
+
+GNSS/Journey is deferred outside these gates. Optional checks remain in [Smoke test](SMOKE_TEST.md).
 
 For each completed row, attach sanitized logs or photos to the tracking issue and
 link them here. Record failures as failures; do not convert partial evidence into
@@ -104,3 +156,13 @@ after writing. An initial USB reset left ROM download mode; watchdog reset was
 issued. This is installation/preservation evidence, not a passed Launcher, Reader,
 PLAUD input, audio or endurance gate. Screen acceptance awaits an owner observation.
 See [binary identity and PLAUD transcript-only check](FIELD_STATUS_2026-12-07.md).
+
+## Pocket AI · physical ADV installation (25edf70e896b)
+
+The opt-in USTM-1 ADV image (application SHA-256 prefix `25edf70e896b`,
+ELF prefix `9be36d1c5`, version string `0.3.0-rc6`) was written over USB at
+`0x10000` after verification of a private full 8 MiB backup. Application
+readback passed. The first 64 KiB and the region from `0x410000` through
+the end of flash matched the backup, including NVS and Voice. Serial output
+confirmed the expected ELF prefix, entry into app_main and ADV detection.
+This verifies installation and startup only.

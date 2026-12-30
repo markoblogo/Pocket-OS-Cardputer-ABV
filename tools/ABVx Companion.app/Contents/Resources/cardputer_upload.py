@@ -57,7 +57,7 @@ def parse_fields(text):
     return fields
 
 
-def endpoint(base, name, **query):
+def endpoint(base, name, /, **query):
     encoded = urllib.parse.urlencode(query, safe='/._-')
     return f'{base}/api/{name}' + (f'?{encoded}' if encoded else '')
 

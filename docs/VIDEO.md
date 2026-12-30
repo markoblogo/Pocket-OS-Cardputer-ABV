@@ -13,7 +13,7 @@ are listed under VIDEO. Conversion uses the first video and optional first audio
 stream. Silent sources remain silent. DRM, subtitles and multiple audio tracks
 are outside this pilot.
 
-Open **Manage playlists on this Mac** even without a card. Type a name and
+Open **Lists** (rc6 **Manage playlists on this Mac**) even without a card. Type a name and
 choose **Create folder**. Select a source folder, check one or more files,
 choose the destination and click **Move files**. The move changes the actual
 Mac files. Existing targets are never overwritten. BOOT stays in the root.
@@ -26,7 +26,7 @@ pool of video files. Moving a clip between playlists requires a new index
 but no additional SD copy of unchanged video bytes. The Mac still encodes
 the input before checking for identical bytes.
 
-Use **Convert and sync videos** in Companion with the backed-up card inserted in
+Use **Video → ⇄ SD** (rc6 **Convert and sync videos**) in Companion with the backed-up card inserted in
 the Mac reader. Wait for DONE before ejecting. This is separate from MP3 sync.
 Alternatively use `python3 tools/prepare_video.py --sd /Volumes/YOUR_CARD`.
 Every sync converts locally, skips copying identical encoded payloads, and

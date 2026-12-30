@@ -12,14 +12,34 @@ Built for the **M5Stack Cardputer ADV**, its 240x135 display and 8 MB flash,
 without PSRAM. Media stays on your SD; the Mac Companion prepares files and
 exports internal recordings. Everyday use works without an AI service.
 
-[Download rc6](https://github.com/markoblogo/Pocket-OS-Cardputer-ABV/releases/tag/v0.3.0-rc6) ·
+[Download RC7](https://github.com/markoblogo/Pocket-OS-Cardputer-ABV/releases/tag/v0.3.0-rc7) ·
 [Install / upgrade](docs/INSTALL.md) · [Mac Companion](docs/COMPANION_DESKTOP.md) ·
 [Games controls](docs/GAMES.md)
 
-## New in rc6 · Video on the ADV
+## RC7 · Which version should I use?
+
+| Your setup | What to use |
+| --- | --- |
+| Factory layout, one 4 MiB app | [USB installation](docs/INSTALL.md). Includes offline English speech in books and notes, plus temporary Transfer Wi-Fi. |
+| Already migrated to OTA1 | [Wi-Fi update](docs/WIRELESS_ADV.md). Includes one saved HOME network, pairing, DIRECT, and optional offline Pocket AI. **Do not flash the factory binaries.** |
+| Mac | [Companion](docs/COMPANION_DESKTOP.md) for libraries, reviewed TXT exchange, Voice backup and clock sync. The optional local emulator uses a separate runtime. |
+
+[RC7 release notes](docs/RELEASE_0.3.0-rc7.md) · [Hardware checks](docs/HARDWARE_ACCEPTANCE.md) · [Roadmap](docs/ROADMAP.md)
+
+## Send a book without removing the card
+
+Put an EPUB, FB2, HTML or TXT in `~/Downloads/Cardputer Local/Books Source`.
+Keep the microSD in the ADV and open **Transfer**. In Companion select
+**Wi-Fi → HOME or DIRECT → Books → Preview**. Pick titles and press **Sync selected**.
+**Title only** repairs an existing entry without sending the text again.
+Open **Read** after completion. **1** starts speed reading and **V** speaks English.
+
+[Book sync and recovery](docs/COMPANION_DESKTOP.md#wireless-books)
+
+## Video on the ADV
 
 Put a clip in `~/Downloads/Cardputer Local/Video Source`. In Companion, choose
-**Convert and sync videos** with your FAT32 card in the Mac reader. Open **VIDEO**
+**Video → ⇄ SD** (rc6 **Convert and sync videos**) with your FAT32 card in the Mac reader. Open **VIDEO**
 on the ADV. **Enter** plays or pauses, **Go** returns, **D** shows playback stats.
 Name a clip **BOOT.mp4** (up to 10 seconds) for a skippable startup video.
 
@@ -32,7 +52,7 @@ PLAUD transcript exports passed manual Companion import, display, deduplication
 and export checks. **Summary was not requested.**
 [Evidence and limits](docs/FIELD_STATUS_2026-12-07.md).
 
-> **0.3.0-rc6 is a release candidate.** Software checks and hardware observations
+> **0.3.0-rc7 is a pre-release.** Software checks and hardware observations
 > are tracked separately. GPS development is paused: the tested CAP responds on
 > I2C but supplies no GNSS UART data. Music, Reader and Games do not require GPS.
 
@@ -72,7 +92,7 @@ checks are in [Games](docs/GAMES.md).
 ## Get started
 
 1. Read [backup and installation](docs/INSTALL.md). Upgrade without `erase_flash`.
-2. Download the three firmware binaries and `SHA256SUMS.txt` from the release.
+2. For the factory layout only, verify the release checksums and use the three USB binaries.
    This build targets **ADV only**, not the original Cardputer.
 3. Prepare a **FAT32** SD using the local pipeline or Mac Companion.
 4. Follow the [smoke checklist](docs/SMOKE_TEST.md) before relying on a new build.
@@ -102,12 +122,21 @@ are preserved; the installer accepts a different destination.
 | --- | --- |
 | USB | Firmware programming; the SD does not appear as a USB drive |
 | SD card reader | Video, music, books and external note backup |
-| Transfer Wi-Fi | Internal Voice export and device time |
+| Transfer Wi-Fi | Selected books, Voice backup and clock, plus [reviewed TXT transfers](docs/COMPANION_DESKTOP.md#transfer-wi-fi-post-rc6) in RC7 Companion |
 
 Open Transfer on Cardputer and join the Wi-Fi network using the displayed
 password. Bluetooth file transfer is not implemented. [Companion instructions](docs/COMPANION_DESKTOP.md).
 
 ## A live Cardputer on your Mac
+
+The optional [Pocket AI experiment](docs/USTM_POC.md) runs USTM-1 locally
+for short English conversations. It requires a separate build.
+
+The [private ADV preview](docs/WIRELESS_ADV.md) includes HOME and DIRECT,
+local discovery, optional remembered pairing, Wi-Fi firmware updates
+and offline English speech. Test the matching emulator
+image in **Device → Firmware** first. After migration, use the OTA1 workflow.
+The legacy USB flash instructions use a different partition layout.
 
 The optional **3D emulator** runs the actual ADV firmware in a locally patched
 QEMU. Its display receives the firmware's SPI pixels; clickable keys feed the
@@ -130,7 +159,7 @@ stream. QEMU/ROM and model weights are not bundled in the source kit.
 
 [VIDEO](docs/VIDEO.md) adds an optional startup clip and a local video player.
 Install FFmpeg and ffprobe on the Mac. Companion converts clips to 240 × 135
-at 12 fps with 24 kHz mono sound. **Manage playlists on this Mac** moves
+at 12 fps with 24 kHz mono sound. **Lists** (rc6 **Manage playlists on this Mac**) moves
 source files between folders. Changes reach the card on the next video sync.
 Existing PAV1 clips still work without conversion.
 
@@ -188,7 +217,7 @@ licenses; see [third-party notices](docs/THIRD_PARTY_NOTICES.md).
 <!-- ABVX:ECOSYSTEM:BEGIN -->
 ## ABVX ecosystem
 
-- [TONFELD](https://github.com/markoblogo/TONFELD/releases/latest) — Controls TONFELD through the versioned, token-protected cast API and checks the shared contract in CI. Current release: `v0.32.4`.
+- [TONFELD](https://github.com/markoblogo/TONFELD/releases/latest) — Controls TONFELD through the versioned, token-protected cast API and checks the shared contract in CI. Current release: `v0.48.8`.
 - [AGENTS.md_generator](https://agentsmd.abvx.xyz/) — Keeps repository guidance and machine-readable context current. Current release: `v0.5.1`.
 - [abvx-agent-skills](https://abvx.xyz/work/abvx-agent-skills) — Uses shared, reviewable agent capabilities during maintenance. Current release: `v0.16.1`.
 
@@ -198,6 +227,6 @@ _This block is generated from the reviewed ABVX ecosystem registry._
 ### Desktop review media (source development)
 
 Companion and Studio controls are English. The optional [local media adapter](docs/EMULATOR_MEDIA.md)
-prepares the same music/book source folders into a disposable virtual FAT card,
-so the guest Reader and player controls can be demonstrated. MP3 output is hosted
-by the Mac; physical SD/I2S, GNSS and RF qualification remain separate. Use the source checkout for Studio and emulator tooling.
+uses the same Music, Books and Video source folders as physical sync.
+In the private RC7 Mac media profile, stop the emulator, select **Virtual SD** and reopen **Emulator**. The guest runs Reader and both players.
+The Mac handles audio output. Physical SD/I2S, GNSS and RF checks remain separate.

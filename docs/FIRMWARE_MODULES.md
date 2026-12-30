@@ -8,6 +8,10 @@ Do not introduce another runtime or rewrite working applications as part of a mo
 
 | File | Owns |
 | --- | --- |
+| main/home_setup.cpp, home_pair.cpp | HOME scanning, USB setup, saved profile, pairing identity and discovery |
+| main/wireless.cpp | HTTPS session, request gate, OTA staging and boot confirmation |
+| main/narration.cpp, speech/synth.cpp | Shared local English synthesis and playback |
+| main/ustm/pocket_ai.cpp | Optional English conversation and speech preference |
 | main/video_player.cpp, video_clock.h, video_sd.h | PAV1 playback, mixer queue timing, SD speed probing and recovery |
 | main/main.cpp | Hardware setup, shared canvas/theme, keyboard, Launcher, audio/storage/network coordination, remaining application screens |
 | main/games_app.h and main/games_app.cpp | Games menu, Tetris, Klondike and DOOM LITE state, rules, input handling, timed updates and rendering |

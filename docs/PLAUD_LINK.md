@@ -9,7 +9,7 @@ Draft fields are session-local and disappear when the page reloads.
 ## Run on Mac
 
 PLAUD Link extends the existing Companion; it is not another host application or
-firmware implementation. Open **Additional actions → PLAUD Link / 3D Studio**.
+firmware implementation. Open **PLAUD Studio** (rc6 **Additional actions → PLAUD Link / 3D Studio**).
 The direct route is `/studio/` on the Companion's current localhost port.
 
 Prepare from a full checkout with an existing Blender 4.5 installation:

@@ -28,8 +28,8 @@ test procedure rather than serving as a second evidence ledger.
 11. A malformed FAT name shows `Unsupported filename`; Music remains responsive and shuffle continues with the next playable track.
 12. In Music List, Up on the first track wraps to the last track and Down wraps back to the first.
 13. In Launcher, Up on the first app wraps to the last app and Down wraps back to the first.
-14. With Journey active, press `J` from Music List, Track Info, or Listening; Journey reopens without stopping playback.
-15. Let the current track finish while Journey is visible; the next track starts without switching the screen back to Music.
+14. Optional (deferred). With Journey active, press `J` from Music List, Track Info, or Listening; Journey reopens without stopping playback.
+15. Optional (deferred). Let the current track finish while Journey is visible; the next track starts without switching the screen back to Music.
 16. `2` or `I` opens `TRACK INFO`.
 17. `2` or `P` inside Track Info runs the safe probe.
 
@@ -58,7 +58,7 @@ test procedure rather than serving as a second evidence ledger.
 4. Reboot and reopen `INBOX`; events remain visible.
 5. `1` refreshes the internal journal without changing SD availability.
 
-## GNSS / Journey
+## GNSS / Journey (optional, deferred)
 
 1. Open `JOURNEY` and inspect `UART B/L`, `NMEA`, `BAD`, and `SAT`. If `UART B` remains zero after 30 seconds, stop: power off and reseat the Cap before any outdoor fix test.
 2. If UART bytes and checksum-valid NMEA counts increase, move outdoors; GNSS Lab should move from `NO FIX` to `FIX` and show coordinates, speed, altitude, and satellites.
@@ -69,7 +69,7 @@ test procedure rather than serving as a second evidence ledger.
 7. Open Reader or Recorder while the session is active; confirm no Journey row is written until returning to an allowed Journey, Launcher, Dashboard, or Music screen.
 8. Return to Journey and press OK STOP; confirm the track file closes and no further rows are appended.
 
-## Running Mode
+## Running Mode (optional, deferred)
 
 1. Start a Journey and press Right (`/`) to open `RUNNING`.
 2. Confirm large distance, pace, and elapsed-time fields refresh while the session is active.
@@ -80,7 +80,7 @@ test procedure rather than serving as a second evidence ledger.
 1. `TIME` stopwatch, timer preset, and alarm work.
 2. `FILES` shows `TRANSFER`, known files open, unsupported files show `FILE INFO`.
 3. `ROUTINES` toggles items, `1` advances day, stats/manage work.
-4. `SETTINGS` shows SD/BAT/Transfer password, About, and SD reprobe.
+4. `SETTINGS` shows SD/BAT, About, and SD reprobe.
 5. `D` or `0` opens Dashboard; OK resumes, `1/2/3` shortcuts work.
 
 ## Battery / Charging
@@ -94,10 +94,12 @@ test procedure rather than serving as a second evidence ledger.
 ## Transfer
 
 1. `TRANSFER` starts AP.
-2. Network `ABVX-Cardputer` appears.
+2. Check that the network matches the displayed `ABVX-Cardputer-XXXX` name
+   (legacy rc6 uses `ABVX-Cardputer`). The 12-character password should be
+   visible in three groups. Check OK toggles Cast without restarting the AP.
 3. Join with the generated password displayed on Cardputer. Confirm it changes
    after stopping and starting Transfer again.
-4. `http://192.168.4.1/api/ping` returns `ping ok`.
+4. `http://192.168.4.1/api/ping` returns `OK PING`.
 5. `/api/list?path=/music` lists files.
 6. `/api/download?path=/notes/NOTE0001.TXT` downloads when the file exists.
 7. Connections v3: upload TXT, 500-900 KB book, 5-10 MB MP3, then interrupt one upload; verify AP and SD remain available after every case.
@@ -116,19 +118,23 @@ test procedure rather than serving as a second evidence ledger.
    index references and absence of superseded visible tracks. Test full card too.
 5. On disposable backed-up internal data, exercise power loss around Inbox
    publication. Recover committed log from BAK; never auto-format non-empty SPIFFS.
-6. GNSS: UART bytes -> valid NMEA -> outdoor fix. Disconnect GNSS after fix: no
+
+Stable publication and M5Burner require the core checks above.
+
+### Deferred GPS tests outside release gates
+
+1. GNSS: UART bytes -> valid NMEA -> outdoor fix. Disconnect GNSS after fix: no
    new stale-coordinate rows. Reconnect; resume fresh rows without bridging gap.
-7. Walk/run 20-30 minutes with Music; M/J transitions, auto next track, STOP, CSV
+2. Walk/run 20-30 minutes with Music; M/J transitions, auto next track, STOP, CSV
    close, SD access. Record point count and distance against a known route.
 
-Only after these checks: stable tag, real device video and M5Burner catalog entry.
 # Games smoke check
 
 1. Open `GAMES` from the Launcher and enter `TETRIS`.
 2. Confirm left/right movement, up rotation, down acceleration and Enter drop.
 3. Confirm completed rows disappear and the score/line counter changes.
 4. Press Go/Back and confirm return to `GAMES`, then Go/Back again to Launcher.
-5. Open Music and Journey after leaving Tetris; confirm no audio, GNSS or SD
+5. Open Music and Reader after leaving Tetris; confirm no audio or SD
    behavior changed. Tetris must not write to SD.
 
 # Games: Klondike and DOOM LITE
@@ -138,8 +144,8 @@ Only after these checks: stable tag, real device video and M5Burner catalog entr
    open sequence; Go returns to `GAMES`.
 2. Enter `DOOM LITE`; confirm the scene renders without SD, move with up/down,
    turn with left/right, fire with Enter, and leave with Go.
-3. Reopen Music and Journey after both games. Confirm no reboot, audio stop,
-   GNSS polling error or SD write occurred.
+3. Reopen Music and Reader after both games. Confirm no reboot, audio stop,
+   Reader error or unexpected SD write occurred.
 
 ## rc3 Games acceptance
 
@@ -193,3 +199,37 @@ to Music and Reader. See [diagnostic definitions](VIDEO.md).
    `python3 tools/emulator/smoke.py build/emulator-media 17865`. The probe checks
    the guest binary hash, input events, frame advancement and Reader speed round trip.
    It does not exercise a physical SD or validate the displayed words.
+
+## RC7 network checks
+
+1. On a physical ADV, stop HOME. Choose Transfer → Enter. Join the shown
+   temporary network from a Mac and keep that connection for 30 seconds
+   without relying on internet access. Select DIRECT → Preview. Check
+   identity, status and inventory. Exit with GO and restore the Mac network.
+2. On OTA1 check HOME, reconnect without PIN, repeat after a DHCP change
+   and verify revocation with H → P on a test profile. Check fallback when
+   discovery is blocked. Do not publish IDs, network names or credentials.
+3. On a backed-up OTA1 ADV follow [the trial boot procedure](WIRELESS_ADV.md).
+   Record the running build separately from the staging receipt. Never use
+   a factory USB package to switch slots.
+
+## Companion Wi-Fi data checks
+
+1. Use a backed-up card with a known note and a synthetic WAV in internal Voice.
+   Join Transfer and check Preview for the correct device, note and WAV.
+2. Add a unique 5 KiB TXT to Notes Export. Confirm the plan, sync both ways,
+   verify exact bytes and clock, then repeat. No new files should be offered.
+3. Change the local TXT under the same name. The device copy must remain intact.
+4. Interrupt a fresh staged upload. Reconnect after session cleanup, preview and
+   retry. Verify that only complete files are visible and older notes survive.
+5. On updated firmware check SD free space and reject a wrong SHA-256 before
+   rename. On legacy firmware expect unknown space and read-back verification.
+
+## RC7 wireless books
+
+On a test SD, use two identical copies of a TXT and an EPUB. Preview Books,
+select only one title and check its author, Reader, V and speed mode. Compare
+time for a fresh 392,735-byte transfer. A second preview should skip identical
+content. Interrupt before catalog publication and verify that another preview
+offers Title only. Check an existing bookmark and unrelated files. Repeat on
+HOME and DIRECT. Record hardware outcomes separately.

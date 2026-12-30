@@ -8,28 +8,36 @@ import io
 import json
 import os
 import secrets
+import signal
 import sys
 import datetime
 import shlex
 import subprocess
 import tempfile
 import threading
+import urllib.error
 import urllib.parse
 import urllib.request
 import webbrowser
 from collections import deque
+from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import abvx_companion as core
 import voice_companion
 from plaud_routes import PlaudRoutes
+import firmware_versions as versions
+import wifi_sync
+import wifi_books
+import time
 from needle_intent_adapter import build_intent_adapter
 
 PROJECT_ROOT = Path(os.environ.get("ABVX_PROJECT_ROOT", Path(__file__).resolve().parent.parent)).expanduser().resolve()
 UI_FILE = Path(__file__).resolve().parent / "companion_ui" / "index.html"
 IDF_EXPORT = Path(os.environ.get(
-    "ABVX_IDF_EXPORT", Path.home() / "esp/esp-idf-v5.4.4/export.sh"
+    "ABVX_IDF_EXPORT", next((f for f in sorted((Path.home()/"esp").glob("esp-idf-v5.4.*/export.sh"), reverse=True)
+                             if f.is_file()), Path.home()/"esp/esp-idf-v5.4.4/export.sh")
 )).expanduser()
 BACKUP_ROOT = Path(os.environ.get("ABVX_BACKUP_ROOT", Path.home() / "ABVxCompanionBackup")).expanduser()
 BACKUP_STATE = BACKUP_ROOT / ".state" / "sync-status.json"
@@ -89,6 +97,9 @@ class AppState:
     def __init__(self):
         self.token = secrets.token_urlsafe(24)
         self.lock = threading.Lock()
+        self.wifi_lock = threading.Lock()
+        self.wifi_preview = None
+        self.wifi_timer = None
         self.job_name = ""
         self.job_state = "IDLE"
         self.job_returncode = None
@@ -166,19 +177,112 @@ class AppState:
             })
         threading.Thread(target=self._run, args=(command,), daemon=True).start()
 
+    def forget_wifi(self, token):
+        with self.wifi_lock:
+            if self.wifi_preview and self.wifi_preview[0] == token:
+                self.wifi_preview = None
+                self.wifi_timer.cancel()
+
+    def preview_wifi(self, payload):
+        with self.wifi_lock:
+            if self.wifi_timer:
+                self.wifi_timer.cancel()
+            self.wifi_preview = None
+            if not IMPORT_LOCK.acquire(blocking=False):
+                raise RuntimeError("Wait for the active transfer")
+            try:
+                if self.snapshot()["state"] == "RUNNING":
+                    raise RuntimeError("Wait for the current job")
+                books = payload.pop('section', 'sync') == 'books'
+                save = payload.get('mode') == 'remember'
+                link = wifi_sync.connection({**payload, 'mode':'home'} if save else payload)
+                if books:
+                    with wifi_books.batch(link):
+                        plan = wifi_books.preview(link, core.local_root())
+                else:
+                    plan, _, _ = wifi_sync.inspect(link, core.local_root(), BACKUP_ROOT)
+                pairing_unavailable = False
+                if save:
+                    try:
+                        wifi_sync.remember(link)
+                    except urllib.error.HTTPError as error:
+                        # Early OTA1 supports PIN-authenticated updates but has no /pair.
+                        if error.code != 404:
+                            raise
+                        pairing_unavailable = True
+            except urllib.error.HTTPError as error:
+                if error.code == 404:
+                    path = urllib.parse.urlsplit(error.url or '').path
+                    label = {'/api/status': 'Device status', '/api/voice/list': 'Voice inventory',
+                             '/api/list': 'Notes list', '/api/download': 'Note download'}.get(path, 'Transfer')
+                    raise RuntimeError(f'{label} unavailable (404). Reopen Transfer and retry Preview.') from None
+                raise RuntimeError(wifi_sync.http_error(error.code)) from None
+            except OSError:
+                raise RuntimeError("Transfer interrupted. Check ADV and preview again.") from None
+            finally:
+                IMPORT_LOCK.release()
+            # A fresh handle binds even identical inventories to one reviewed connection.
+            token = secrets.token_urlsafe(24)
+            self.wifi_preview = (token, time.monotonic()+300, link, plan)
+            self.wifi_timer = threading.Timer(300, self.forget_wifi, args=(token,))
+            self.wifi_timer.daemon = True
+            self.wifi_timer.start()
+            return {**plan, "id": token, **({"pairingUnavailable": True} if pairing_unavailable else {})}
+
+    def start_wifi(self, payload, ota):
+        with self.wifi_lock:
+            preview = self.wifi_preview
+            if (not preview or preview[0] != payload.get("id") or time.monotonic() >= preview[1]
+                    or payload.get("confirm") is not True):
+                raise RuntimeError("Preview ADV and confirm first")
+            _, _, link, plan = preview
+            if 'books' in plan:
+                actions = payload.get('actions')
+                allowed = {item['id'] for item in plan['books']}
+                if (ota or set(payload) != {'id', 'confirm', 'actions'} or not isinstance(actions, list)
+                        or not actions or any(not isinstance(a,str) or a not in allowed for a in actions)
+                        or len(actions) != len(set(actions))):
+                    raise RuntimeError("Select books from the preview")
+                self.start("WI-FI", partial(wifi_books.apply, link, core.local_root(), plan, actions))
+            elif ota:
+                if set(payload) != {"id", "confirm", "version", "sha256"} or PLAUD.busy():
+                    raise RuntimeError("Select a tested version and finish any capture")
+                image = wifi_sync.ota_image(payload["version"], payload["sha256"])
+                self.start("WI-FI OTA", partial(wifi_sync.stage, link, BACKUP_ROOT, plan["device"], image))
+            else:
+                actions = payload.get("actions")
+                if (set(payload) != {"id", "confirm", "actions"} or not isinstance(actions, list)
+                        or not actions or any(action not in wifi_sync.ACTIONS for action in actions)):
+                    raise RuntimeError("Select actions first")
+                self.start("WI-FI", partial(wifi_sync.apply, link, core.local_root(), BACKUP_ROOT, plan["id"], actions))
+            self.wifi_preview = None
+            self.wifi_timer.cancel()
+
+    def _report(self, message):
+        with self.lock:
+            self.job_output.append(message + "\n")
+
     def _run(self, command):
         returncode = -1
         try:
-            process = subprocess.Popen(command, cwd=PROJECT_ROOT, stdout=subprocess.PIPE,
-                                       stderr=subprocess.STDOUT, text=True, bufsize=1)
-            if process.stdout:
-                for line in process.stdout:
-                    with self.lock:
-                        self.job_output.append(line)
-            returncode = process.wait()
+            if callable(command):
+                with core.storage_lock():
+                    command(report=self._report)
+                returncode = 0
+            else:
+                process = subprocess.Popen(command, cwd=Path(__file__).parent if self.job_name == "VIRTUAL SD" else PROJECT_ROOT,
+                                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+                if process.stdout:
+                    for line in process.stdout:
+                        self._report(line.rstrip("\n"))
+                returncode = process.wait()
+        except urllib.error.HTTPError as exc:
+            self._report(wifi_sync.http_error(exc.code))
         except Exception as exc:
-            with self.lock:
-                self.job_output.append(f"ERROR: {exc}\n")
+            if callable(command) and type(exc) not in (RuntimeError, ValueError):
+                self._report("Transfer interrupted. Check ADV and preview again.")
+            else:
+                self._report(f"ERROR: {exc}")
         with self.lock:
             self.job_returncode = returncode
             self.job_state = "DONE" if returncode == 0 else "FAILED"
@@ -189,6 +293,14 @@ class AppState:
 
 
 STATE = AppState()
+
+
+def refreshing_card():
+    job = STATE.snapshot()
+    return job['state'] == 'RUNNING' and job['name'] == 'VIRTUAL SD'
+
+
+PLAUD.refreshing = refreshing_card
 
 
 def usb_ports():
@@ -303,7 +415,10 @@ def device_status():
     job_running = result["job"]["state"] == "RUNNING"
     result["project_ready"] = (PROJECT_ROOT / "CMakeLists.txt").is_file() and (PROJECT_ROOT / "main/main.cpp").is_file()
     result["ready_build"] = IDF_EXPORT.is_file() and result["project_ready"] and not job_running
-    result["ready_flash"] = bool(result["usb_ports"]) and result["ready_build"] and not job_running
+    result["versions"] = versions.versions()
+    result["can_test"] = bool(PLAUD.library)
+    result["ready_flash"] = bool(result["usb_ports"]) and result["ready_build"] and any(
+        item["tested"] for item in result["versions"])
     result["ready_import"] = result["sd"]["ready"] and not job_running
     return result
 
@@ -323,13 +438,18 @@ def voice_command(action):
     return [sys.executable, str(Path(__file__).with_name("voice_companion.py")), action, "--destination", str(BACKUP_VOICE)]
 
 
-def idf_command(action, port=None):
-    export = shlex.quote(str(IDF_EXPORT))
-    command = f"source {export} >/dev/null && idf.py build" if action == "build" else \
-              f"source {export} >/dev/null && idf.py -p {shlex.quote(port)} flash"
+def idf_command(action, port=None, key=None):
+    script = str(Path(__file__).with_name("firmware_versions.py"))
+    args = ["python", "-u", script]
     if action == "flash":
-        command = shlex.join(voice_command("offload")) + " && " + command
-    return ["/bin/zsh", "-lc", command]
+        if versions.require_tested(key).get("ota"):
+            raise ValueError("Use Wi-Fi update for this build")
+        args.extend(["flash", key, port])
+    elif action != "build":
+        raise ValueError("Invalid firmware action")
+    command = 'export PATH=' + shlex.quote(str(Path(sys.executable).parent)) + ':"$PATH"; '
+    command += "source " + shlex.quote(str(IDF_EXPORT)) + " >/dev/null && "
+    return ["/bin/zsh", "-c", command + "exec " + shlex.join(args)]
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -468,6 +588,40 @@ class Handler(BaseHTTPRequestHandler):
                 finally:
                     IMPORT_LOCK.release()
                 self._json(200, {"ok": True, "groups": groups})
+            elif route.path == "/api/wifi/discover":
+                if self._read_json() != {}:
+                    raise RuntimeError("Unexpected discovery options")
+                self._json(200, {"ok": True, "devices": wifi_sync.discover(), "saved": bool(wifi_sync.saved_pair())})
+            elif route.path == "/api/wifi/unpair":
+                if self._read_json() != {}:
+                    raise RuntimeError("Unexpected pairing options")
+                with STATE.wifi_lock:
+                    STATE.wifi_preview = None
+                    wifi_sync.PAIR_FILE.unlink(missing_ok=True)
+                self._json(200, {"ok": True})
+            elif route.path == "/api/wifi/link":
+                if self._read_json() != {}:
+                    raise RuntimeError("Use Preview for HOME")
+                self._json(200, {"ok": True, "link": wifi_sync.Transfer().probe()})
+            elif route.path == "/api/wifi/preview":
+                plan = STATE.preview_wifi(validate_payload_json(self._read_json()))
+                self._json(200, {"ok": True, "plan": plan})
+            elif route.path == "/api/wifi/forget":
+                STATE.forget_wifi(validate_payload_json(self._read_json()).get("id"))
+                self._json(200, {"ok": True})
+            elif route.path in ("/api/wifi/apply", "/api/wifi/ota"):
+                STATE.start_wifi(validate_payload_json(self._read_json()), route.path == "/api/wifi/ota")
+                self._json(202, {"ok": True})
+            elif route.path == "/api/virtual-sd":
+                if self._read_json() or not PLAUD.library:
+                    raise RuntimeError("Install the local media profile first")
+                with PLAUD.process_lock:
+                    if PLAUD.process and PLAUD.process.poll() is None:
+                        raise RuntimeError("Stop the emulator before updating its SD")
+                    STATE.start("VIRTUAL SD", [sys.executable, "-u",
+                        str(Path(__file__).parent/"emulator/prepare_media.py"), "--refresh",
+                        "--fat-runtime", str(PLAUD.runtime/"fat-runtime")])
+                self._json(202, {"ok": True})
             elif route.path == "/api/sync-video":
                 sd = core.resolve_sd(SD_OVERRIDE)
                 STATE.start("SYNC VIDEO", [sys.executable, str(Path(__file__).with_name("prepare_video.py")), "--sd", str(sd)])
@@ -490,6 +644,15 @@ class Handler(BaseHTTPRequestHandler):
                 with contextlib.redirect_stdout(output):
                     core.sync_time(payload.get("url", "http://192.168.4.1"))
                 self._json(200, {"ok": True, "message": output.getvalue().strip() or "Time synchronized"})
+            elif route.path == "/api/firmware/test":
+                key = validate_payload_json(self._read_json()).get("id")
+                if not key or STATE.snapshot()["state"]=="RUNNING":
+                    raise RuntimeError("Select a build and wait for the active job")
+                self._json(202, {"ok": True, **PLAUD.start_cardputer(key)})
+            elif route.path == "/api/firmware/accept":
+                key = validate_payload_json(self._read_json()).get("id")
+                PLAUD.accept_candidate(key)
+                self._json(200, {"ok": True})
             elif route.path == "/api/build":
                 if not (PROJECT_ROOT / "main/main.cpp").is_file():
                     raise RuntimeError("Firmware build requires the full Pocket OS checkout")
@@ -508,7 +671,9 @@ class Handler(BaseHTTPRequestHandler):
                     raise RuntimeError("flash confirmation required")
                 if not IDF_EXPORT.is_file():
                     raise RuntimeError(f"ESP-IDF export not found: {IDF_EXPORT}")
-                STATE.start("FLASH", idf_command("flash", port))
+                if PLAUD.busy():
+                    raise RuntimeError("Finish the current capture first")
+                STATE.start("FLASH", idf_command("flash", port, payload.get("id")))
                 self._json(202, {"ok": True, "message": f"Flash started on {port}"})
             elif route.path == "/api/shutdown":
                 if IMPORT_LOCK.locked() or STATE.snapshot()["state"] == "RUNNING" or PLAUD.busy():
@@ -639,6 +804,9 @@ def main():
     print(f"ABVx Companion: {url}\nPress Ctrl+C to stop.")
     if not args.no_open:
         threading.Timer(0.4, lambda: webbrowser.open(url)).start()
+    # The Mac wrapper terminates this service on quit. Run the normal cleanup
+    # path so the virtual board and bridge do not outlive their owner.
+    signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=server.shutdown, daemon=True).start())
     try:
         server.serve_forever(poll_interval=0.25)
     except KeyboardInterrupt:

@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pocket OS · Emulator</title>
+<link rel="stylesheet" href="/deck.css">
+<script type="importmap">{"imports":{"three":"/vendor/three/build/three.module.js","three/addons/":"/vendor/three/examples/jsm/"}}</script>
+</head>
+<body class="board">
+<header class="bar"><h1 class="brand">Pocket OS</h1><a class="mode" href="/">Companion</a>
+<span class="mode" aria-current="page">Emulator</span><a class="mode" href="/studio/">PLAUD Studio</a>
+<span class="end" id="state">Starting…</span><button id="accept" hidden disabled>Test passed</button><button id="stop" disabled>Stop</button></header>
+<main class="viewport">
+ <canvas id="device" width="1600" height="1000" aria-label="Virtual Cardputer ADV with live firmware display"></canvas>
+ <div id="wait" class="plate">Starting virtual ADV…</div>
+</main>
+<div class="controls">
+ <button id="front">Top</button><button id="angle">3D</button><button id="portrait">Rotate</button>
+ <button data-key="up">↑</button><button data-key="down">↓</button><button data-key="left">←</button><button data-key="right">→</button>
+ <button data-key="enter">Enter</button><button data-key="back">Back</button><button data-key="go">Go</button>
+ <button data-key="reset" title="Reset virtual board">Reset</button>
+</div>
+<div id="status" role="status">Waiting for firmware…</div><div id="error" role="alert"></div>
+<script type="module">
+const token=window.PLAUD_TOKEN="__ABVX_TOKEN__";
+const $=id=>document.getElementById(id);
+async function request(action,post=false){
+ const r=await fetch('/api/plaud/cardputer/'+action,{headers:{'X-ABVX-Token':token},...(post?{method:'POST',body:'{}'}:{})});
+ if(!r.ok)throw Error('Virtual board unavailable');
+ return r.json();
+}
+let candidate=null;
+$('stop').onclick=async()=>{
+ $('stop').disabled=true;
+ try {await window.setVirtualBoardPaused?.(true);await request('stop',true);location.replace(candidate?'/#firmware':'/')}
+ catch(e){window.setVirtualBoardPaused?.(false);$('error').textContent=e.message;$('stop').disabled=false}
+};
+async function connect(){
+ const info=await request('info');
+ candidate=info.candidate;
+ if(candidate){
+  const accept=$('accept');
+  accept.hidden=false;
+  accept.title='Try a key, check the result, then confirm. No device write.';
+  accept.onclick=async()=>{
+    accept.disabled=true;
+    try{
+      const response=await fetch('/api/firmware/accept',{method:'POST',headers:{'X-ABVX-Token':token},body:JSON.stringify({id:candidate})});
+      const data=await response.json();
+      if(!data.ok)throw Error(data.error);
+      await $('stop').onclick();
+    }catch(e){$('error').textContent=e.message;accept.disabled=false}
+  };
+ }
+ $('stop').disabled=!info.owned;
+ $('stop').title=info.owned?'Discard this virtual session and return':'External board stays running';
+ if(info.failed)throw Error('Emulator stopped. Return to Companion and retry.');
+ if(!info.available)throw Error('Local emulator files unavailable.');
+ for(let i=0;i<80;i++){
+  const result=await request('info');
+  if(result.failed)throw Error('Virtual board stopped. Return to Companion and retry.');
+  if(result.ready||!result.owned)break;
+  await new Promise(resolve=>setTimeout(resolve,200));
+ }
+ await import('/studio/device.js');
+ for(let i=0;i<120;i++){
+  const live=window.PocketEmulator?.state();
+  if(live?.ready&&live.connected&&live.frames>0){
+   const sha=live.firmware_inputs?.['cardputer-abvx-minimal.bin'];
+   if(info.owned&&info.digest&&info.digest!==sha)throw Error('Firmware snapshot mismatch');
+   $('state').textContent=(info.owned?(info.version||'Local'):'External')+' · '+(sha||'').slice(0,8)+(info.owned?(info.media?' · Virtual SD':' · No SD'):'');
+   if(candidate){
+    $('state').textContent='Test · '+candidate.slice(0,8);
+    const poll=setInterval(()=>{
+      if(window.PocketEmulator.state().key_seq>0){$('accept').disabled=false;clearInterval(poll)}
+    },250);
+   }
+   $('wait').hidden=true;
+   return;
+  }
+  await new Promise(resolve=>setTimeout(resolve,200));
+ }
+ throw Error('Boot timed out. Return to Companion and retry.');
+}
+connect().catch(e=>{$('state').textContent='Offline';$('wait').textContent=e.message});
+</script></body></html>

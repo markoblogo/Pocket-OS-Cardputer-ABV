@@ -4,81 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ABVx Companion</title>
-<style>
-:root{--bg:#070908;--panel:#0d120f;--line:#29322d;--text:#edf5ef;--muted:#87958c;--acid:#b8ff46;--bad:#ff5d57;--shadow:0 24px 60px #0008}
-*{box-sizing:border-box}
-body{margin:0;background:radial-gradient(circle at 72% -20%,#213021 0,transparent 38%),linear-gradient(135deg,#050706,#0a0e0b 60%,#060807);color:var(--text);font-family:Monaco,"Courier New",monospace;min-height:100vh}
-body:before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.07;background:repeating-linear-gradient(0deg,transparent 0 3px,#d6ffe3 4px)}
-button,input,select{font:inherit}
-.shell{min-height:100vh;display:grid;grid-template-columns:248px 1fr}
-.rail{padding:28px 22px;border-right:1px solid var(--line);background:#060907dd;display:flex;flex-direction:column;position:sticky;top:0;height:100vh}
-.brand{font-size:25px;font-weight:900;letter-spacing:.18em}.brand span{color:var(--acid)}
-.version{font-size:10px;color:var(--muted);margin-top:7px}
-.nav{margin-top:48px;display:grid;gap:8px}.nav a{color:var(--muted);text-decoration:none;padding:10px 12px;border-left:2px solid transparent;font-size:12px}.nav a:hover,.nav a.active{color:var(--text);border-color:var(--acid);background:#111713}
-.rail-state{margin-top:auto;border:1px solid var(--line);padding:14px;background:#0b100d}
-.led{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--bad);box-shadow:0 0 12px currentColor;margin-right:8px}.led.ok{background:var(--acid)}
-.tiny{font-size:10px;color:var(--muted);line-height:1.6}.main{padding:38px clamp(24px,4vw,68px) 60px;max-width:1440px;width:100%;margin:auto}
-.top{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:28px}
-.eyebrow{font-size:10px;color:var(--acid);letter-spacing:.18em;text-transform:uppercase}.top h1{font-size:34px;margin:6px 0 0;letter-spacing:-.04em}.clock{font-size:12px;color:var(--muted)}
-.hero{border:1px solid var(--line);background:linear-gradient(120deg,#151d17f5,#090d0af5);padding:24px;box-shadow:var(--shadow);position:relative;overflow:hidden}
-.hero:after{content:"SD / USB / IDF";position:absolute;right:18px;top:15px;color:#3d4a41;font-size:10px;letter-spacing:.15em}
-.hero-grid{display:grid;grid-template-columns:1.5fr 1fr;gap:28px}
-.status-title{font-size:22px;font-weight:800}.mark{color:var(--acid)}
-.path{color:var(--muted);font-size:11px;margin:8px 0 20px;overflow:hidden;text-overflow:ellipsis}
-.capacity{height:8px;border:1px solid #344138;background:#060806;padding:1px}.capacity i{display:block;height:100%;width:0;background:var(--acid);box-shadow:0 0 15px #b8ff4673;transition:width .4s}
-.stats{display:flex;gap:24px;margin-top:12px}.stat b{display:block;font-size:18px}.stat span{font-size:9px;color:var(--muted)}
-.device-lines{display:grid;gap:10px;align-content:center}.device-line{display:flex;justify-content:space-between;border-bottom:1px dashed #283029;padding-bottom:8px;font-size:11px}.device-line span{color:var(--muted)}
-.sync-row{display:grid;grid-template-columns:1fr auto;gap:12px;padding:7px 0;border-bottom:1px dashed #273027;font-size:10px}.sync-title{font-size:10px;color:var(--muted)}.sync-meta{font-size:9px;color:var(--muted);margin-top:3px}.sync-state{min-width:84px;text-align:right;color:var(--acid)}
-.sync-heartbeat{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px;border:1px dashed #2c3830;margin-bottom:10px;font-size:9px;color:var(--muted)}
-.sync-heartbeat .dot{width:8px;height:8px;border-radius:50%;background:var(--muted);box-shadow:0 0 10px transparent;display:inline-block}
-.sync-heartbeat .dot.active{background:var(--acid);box-shadow:0 0 10px #b8ff465e;animation:beat 1s infinite alternate}
-.sync-heartbeat .state{color:var(--text)}
-@keyframes beat{from{transform:scale(1)}to{transform:scale(1.35)}}
-.sync-list{min-height:68px}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:18px}
-.card{border:1px solid var(--line);background:#0d120ff0;padding:20px;min-height:220px;position:relative}
-.card h2{font-size:14px;margin:0 0 4px;letter-spacing:.08em}
-.card p{font-size:10px;color:var(--muted);line-height:1.55;margin:0 0 16px}
-.tag{position:absolute;right:14px;top:14px;font-size:9px;color:var(--acid);border:1px solid #405333;padding:4px 7px}
-.drop{border:1px dashed #405046;min-height:112px;display:grid;place-items:center;text-align:center;padding:20px;cursor:pointer;transition:.18s;background:#090d0a}.drop:hover,.drop.drag{border-color:var(--acid);background:#10180e;transform:translateY(-2px)}.drop.locked{pointer-events:none;opacity:.45;filter:grayscale(55%)}
-.drop strong{display:block;font-size:13px;margin-bottom:6px}.drop small{font-size:9px;color:var(--muted)}.drop input{display:none}
-.actions{display:flex;gap:9px;flex-wrap:wrap}.btn{border:1px solid #3b493f;background:#111813;color:var(--text);padding:10px 13px;font-size:10px;cursor:pointer;text-transform:uppercase}.btn:hover:not(:disabled){border-color:var(--acid);color:var(--acid)}
-.btn.primary{background:var(--acid);border-color:var(--acid);color:#0a0d0a;font-weight:900}.btn.danger{border-color:#663936;color:#ff8d88}.btn:disabled{opacity:.35;cursor:not-allowed}
-select{background:#080c09;color:var(--text);border:1px solid var(--line);padding:10px;min-width:210px;max-width:100%}
-.progress{height:5px;background:#080b09;margin-top:14px;overflow:hidden;display:none}.progress.show{display:block}.progress i{display:block;height:100%;width:0;background:var(--acid);transition:width .15s}.progress.busy i{width:35%;animation:scan 1.2s infinite ease-in-out}
-@keyframes scan{0%{transform:translateX(-120%)}100%{transform:translateX(320%)}}
-.log{grid-column:1/-1;min-height:160px}
-.terminal{background:#050705;border:1px solid #222a25;padding:14px;height:120px;overflow:auto;white-space:pre-wrap;font-size:10px;line-height:1.55;color:#b9c5bd}
-.toast{position:fixed;right:24px;bottom:24px;max-width:420px;background:#111813;border:1px solid var(--acid);padding:13px 16px;font-size:11px;box-shadow:var(--shadow);transform:translateY(100px);opacity:0;transition:.25s;z-index:20}.toast.show{transform:none;opacity:1}.toast.bad{border-color:var(--bad)}
-dialog{border:1px solid #70423e;background:#101411;color:var(--text);padding:0;box-shadow:0 35px 100px #000;max-width:480px}dialog::backdrop{background:#000c}
-.modal{padding:24px}.modal h3{margin:0 0 12px;color:#ff918b}.modal p{font-size:11px;color:var(--muted);line-height:1.6}.modal code{color:var(--text)}.modal .actions{justify-content:flex-end;margin-top:22px}
-.checklist{display:grid;gap:8px;font-size:10px;line-height:1.42}.checklist .ok{color:var(--acid)}.checklist .warn{color:#ffd47a}.checkline{display:flex;gap:7px;align-items:flex-start}
-.queue-list{margin-top:12px;display:grid;gap:7px;font-size:10px}.queue-row{display:flex;justify-content:space-between;padding:8px;border-bottom:1px dashed #273027;color:var(--muted)}.queue-name{color:var(--text)}.queue-code{min-width:88px;text-align:right}
-.terminal-title{display:flex;justify-content:space-between;align-items:center}.queue-state{font-size:9px;color:var(--muted)}
-.rules{margin-top:12px}.rules .row{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px dashed #273027;font-size:10px}.rules b{color:var(--text)}.rules .code{color:var(--muted);text-align:right;word-break:break-all}
-.list{display:grid;gap:8px;margin:0;padding-left:16px;font-size:10px;line-height:1.45;color:var(--muted)}
-.error-templates{margin-top:10px;display:grid;gap:6px;font-size:10px}.error-templates .rule{padding:8px;border:1px dashed #2f3a31}.error-templates .pattern{color:var(--acid)} .error-templates .hint{color:var(--muted)}
-.intent-shell{display:grid;gap:10px}.intent-input{width:100%;background:#080c09;color:var(--text);border:1px solid var(--line);padding:11px 12px}.intent-result{min-height:78px;border:1px dashed #2c3830;padding:10px;font-size:10px;line-height:1.5;color:var(--muted);background:#090d0a}.intent-result strong{color:var(--text)}.intent-result .ok{color:var(--acid)}.intent-result .bad{color:#ffb0a9}.intent-actions{display:flex;gap:9px;flex-wrap:wrap}.intent-examples{display:grid;gap:4px;font-size:9px;color:var(--muted);padding-top:2px}.intent-examples code{color:var(--text);cursor:pointer}
-.intent-target{color:var(--acid)}
-.intent-jump{font-size:9px;color:var(--muted)}
-.section-flash{animation:sectionFlash 1.2s ease-out 1}
-@keyframes sectionFlash{0%{box-shadow:0 0 0 0 #b8ff4690;border-color:var(--acid)}100%{box-shadow:0 0 0 18px transparent;border-color:var(--line)}}
-.operations-grid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(300px,.8fr);gap:18px;margin-top:18px}
-.operations-side{display:grid;gap:18px}
-.activity-primary{grid-column:auto;min-height:438px;display:grid;grid-template-rows:auto auto 1fr}
-.activity-primary .terminal{height:auto;min-height:330px;font-size:11px;line-height:1.65}
-.operations-side .card{min-height:210px}
-.section-kicker{margin:26px 0 -7px;color:var(--muted);font-size:10px;letter-spacing:.16em;text-transform:uppercase}
-@media(max-width:900px){.shell{grid-template-columns:1fr}.rail{height:auto;position:relative;border-right:0;border-bottom:1px solid var(--line);padding:18px 22px}.nav{display:none}.rail-state{position:absolute;right:18px;top:12px;margin:0}.main{padding:24px 16px}.hero-grid,.grid{grid-template-columns:1fr}.top h1{font-size:27px}.clock{display:none}.log{grid-column:auto}}
-@media(max-width:900px){.operations-grid{grid-template-columns:1fr}.activity-primary{min-height:360px}.activity-primary .terminal{min-height:260px}}
-@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
-</style>
+<link rel="stylesheet" href="/deck.css">
 </head>
-<body>
-<div class="shell">
+<body class="home">
+<div class="shell" hidden>
   <aside class="rail">
     <div class="brand">ABV<span>x</span></div>
-    <div class="version">MAC COMPANION / 0.3.0-rc6</div>
+    <div class="version">MAC COMPANION / 0.3.0-rc7</div>
     <nav class="nav"><a class="active" href="#device">01 DEVICE</a><a href="#activity">02 ACTIVITY</a><a href="#content">03 CONTENT</a><a href="#firmware">04 FIRMWARE</a></nav>
     <div class="rail-state"><div><i id="railLed" class="led"></i><span id="railLabel">SCANNING</span></div><div id="railPath" class="tiny">Looking for ABVx SD...</div></div>
   </aside>
@@ -227,8 +159,12 @@ dialog{border:1px solid #70423e;background:#101411;color:var(--text);padding:0;b
       <article id="firmware" class="card">
         <span class="tag">USB</span>
         <h2>Firmware</h2>
-        <p>Build locally with ESP-IDF or flash current project.</p>
-        <div class="actions"><select id="portSelect"><option value="">No USB device</option></select><button id="buildBtn" class="btn">BUILD</button><button id="flashBtn" class="btn danger">FLASH</button></div>
+        <div class="actions"><select id="fwVersion" aria-label="Local firmware version"></select>
+          <button id="buildBtn" title="Build ADV and emulator from this checkout">Build pair</button>
+          <button id="testBtn">Test</button></div>
+        <p id="fwHint" role="status"></p>
+        <div class="actions"><select id="portSelect" aria-label="USB port"><option value="">No USB device</option></select>
+          <button id="flashBtn" class="btn danger">Update ADV…</button></div>
         <div id="jobProgress" class="progress"><i></i></div>
       </article>
       <article class="card">
@@ -247,10 +183,47 @@ dialog{border:1px solid #70423e;background:#101411;color:var(--text);padding:0;b
 </div>
 
 <div id="toast" class="toast"></div>
+<dialog id="wifiDialog">
+  <div class="actions"><strong>Wi-Fi sync</strong><button class="end" id="wifiClose">Close</button></div>
+  <div class="actions"><label>Transfer <select id="wifiMode"><option value="direct">DIRECT</option><option value="home">HOME</option></select></label>
+    <label>Send <select id="wifiSection"><option value="sync">Sync &amp; OTA</option><option value="books">Books</option></select></label></div>
+  <p id="directHelp">Join the WPA2 network shown on ADV.</p>
+  <div id="homeFields" hidden>
+    <div class="actions">
+      <select id="homeDevice" style="min-width:0;flex:1" aria-label="Cardputer"><option value="">Manual</option></select>
+      <button id="homeFind" aria-label="Find Cardputer" title="Find Cardputer">↻</button>
+      <button id="homeForget" hidden>Forget</button>
+    </div>
+    <div id="homeManual">
+      <div style="display:grid;grid-template-columns:auto 1fr;gap:5px;align-items:center">
+        <label for="homeIP">IPv4</label><input id="homeIP" maxlength="15" autocomplete="off" spellcheck="false" placeholder="192.168.1.20">
+        <label for="homeCert">Cert SHA-256</label><input id="homeCert" maxlength="12" autocomplete="off" spellcheck="false" placeholder="12 digits from ADV">
+      </div>
+    </div>
+    <div id="homeLogin">
+      <label id="homeCompare" hidden><input type="checkbox" id="homeMatch"> ID matches the ADV screen</label>
+      <div class="actions"><label for="homePin">PIN</label><input id="homePin" type="password" inputmode="numeric" maxlength="8" autocomplete="off" style="width:100px" placeholder="8 digits">
+      <label><input type="checkbox" id="homeSave"> Remember</label></div>
+    </div>
+  </div>
+  <div id="wifiLink" role="status"></div>
+  <details id="linkHistory"><summary>Link log</summary><pre id="linkEvents"></pre></details>
+  <p role="status" id="wifiStatus"></p>
+  <div id="wifiRows"></div>
+  <div class="actions"><button id="previewWiFi">Preview</button><button id="updateWiFi" disabled>Wi-Fi update</button><button class="end" id="applyWiFi" disabled>Sync selected</button></div>
+  <p><small id="otaHint"></small></p>
+</dialog>
+<dialog id="otaDialog">
+  <h3>Stage ADV firmware?</h3>
+  <p><code id="otaTarget"></code></p>
+  <p>Voice backs up to Mac first. Keep ADV connected. Compare SHA-256 on ADV before pressing Enter to activate.</p>
+  <div class="actions"><button id="cancelOTA" autofocus>Cancel</button><button id="confirmOTA" class="btn danger">Stage on ADV</button></div>
+</dialog>
 <dialog id="flashDialog">
   <div class="modal">
     <h3>FLASH CARDPUTER?</h3>
-    <p>This writes current firmware build to <code id="confirmPort"></code>. Put Cardputer in USB/download mode and close any serial monitor.</p>
+    <p><code id="confirmPort"></code></p>
+    <p>Keep Cardputer running in Transfer mode on USB. Join its Wi-Fi and close serial monitors. Voice backup must succeed first. Only the ADV app partition will be written.</p>
     <div class="actions"><button id="cancelFlash" class="btn">CANCEL</button><button id="confirmFlash" class="btn danger">YES, FLASH</button></div>
   </div>
 </dialog>
@@ -395,14 +368,8 @@ function renderPendingIntent() {
     cancelBtn.disabled = true;
     return;
   }
-  const confidence = typeof resolved.confidence === "number" ? resolved.confidence.toFixed(2) : "--";
-  const preconditions = resolved.preconditions ? esc(JSON.stringify(resolved.preconditions)) : "{}";
-  const kind = resolved.status === "reject" ? "bad" : "ok";
-  const target = resolved.target_section ? `<div class="intent-target">target: ${esc(sectionTitle(resolved.target_section))}</div>` : "";
-  const jump = resolved.target_section ? `<div class="intent-jump">Use JUMP TO PANEL to focus the current workflow section.</div>` : "";
-  const fallback = resolved.fallback_reason ? `<div>${esc(fallbackCopy(resolved.fallback_reason))}</div>` : "";
-  const adapter = resolved.adapter ? `<div>adapter: ${esc(resolved.adapter)}</div>` : "";
-  panel.innerHTML = `<div><strong class="${kind}">${esc(resolved.action_label || resolved.intent || resolved.status || "intent")}</strong></div><div>${esc(resolved.summary || "")}</div>${fallback}${target}<div>confidence: ${esc(confidence)} · confirm: ${resolved.requires_confirmation ? "yes" : "no"}</div><div>arguments: ${esc(JSON.stringify(resolved.arguments || {}))}</div><div>preconditions: ${preconditions}</div>${adapter}${jump}`;
+  panel.textContent = resolved.fallback_reason ? fallbackCopy(resolved.fallback_reason) :
+    (resolved.summary || resolved.action_label || 'Check the destination before transferring.');
   confirmBtn.disabled = !pending;
   cancelBtn.disabled = !pending && !lastIntentResult;
 }
@@ -426,8 +393,6 @@ async function resolveIntent() {
     if (data.execution && data.execution.message) {
       log(data.execution.message);
       toast(data.execution.message);
-    } else {
-      toast(resolved.summary || "Intent resolved");
     }
   } else {
     log(`INTENT ${resolved.status || "fallback"}: ${resolved.summary || "No match"}`);
@@ -503,7 +468,26 @@ function applyActionState() {
   $("musicDrop").classList.toggle("locked", busy || !readyImport);
 
   $("buildBtn").disabled = busy || !readyBuild;
-  $("flashBtn").disabled = busy || !readyFlash;
+  const picker=$("fwVersion"), pairs=latest.versions||[];
+  const previous=picker.value;
+  const signature=pairs.map(v=>v.id+v.tested+v.ota).join();
+  if(picker.dataset.signature!==signature){
+    const newest=pairs[0]?.id;
+    const preferred=picker.dataset.newest && picker.dataset.newest!==newest ? newest : previous||sessionStorage.getItem('fwTest');
+    picker.replaceChildren(...pairs.map(v=>new Option(v.version+' · '+v.id.slice(0,8)+(v.ota?' OTA':'')+(v.tested?' ✓':''),v.id)));
+    if(!pairs.length)picker.add(new Option('No local builds',''));
+    if(pairs.some(v=>v.id===preferred))picker.value=preferred;
+    picker.dataset.signature=signature;
+    picker.dataset.newest=newest||'';
+  }
+  const picked=pairs.find(v=>v.id===picker.value);
+  picker.disabled=busy||!picked;
+  $("testBtn").disabled=busy||!picked||!latest.can_test;
+  $("flashBtn").disabled=busy||!readyFlash||!picked?.tested||picked.ota===true;
+  $("fwHint").textContent=picked?.ota && picked.tested?'Wi-Fi → Preview → Wi-Fi update · ADV '+picked.adv.slice(0,12):!latest.can_test?'Local emulator profile required.':!picked?
+    (readyBuild?'Build a version to test.':'Check project and ESP-IDF.'):
+    (picked.tested?'Test passed':'Test required')+' · ADV '+picked.adv.slice(0,8)+' / EMU '+picked.media.slice(0,8);
+  picker.title=picked?new Date(picked.created*1000).toLocaleString('en-GB'):'Local firmware builds';
   $("timeBtn").disabled = busy;
 
   const tracksReady = Boolean(latest.sd.ready);
@@ -581,8 +565,11 @@ async function refresh() {
 
     const p = $("portSelect");
     const oldPort = p.value;
+    if(p.dataset.ports!==JSON.stringify(latest.usb_ports)){
+    p.dataset.ports=JSON.stringify(latest.usb_ports);
     p.innerHTML = latest.usb_ports.length ? latest.usb_ports.map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join("") : '<option value="">No USB device</option>';
     if (latest.usb_ports.includes(oldPort)) p.value = oldPort;
+    }
 
     if (latest.job.output && latest.job.output !== $("terminal").dataset.job) {
       $("terminal").dataset.job = latest.job.output;
@@ -762,16 +749,28 @@ $("buildBtn").onclick = async () => {
   } catch (e) { toast(friendlyError(e.message), true); }
 };
 
+let flashTarget;
+$("fwVersion").onchange=applyActionState;
+$("testBtn").onclick=async()=>{
+  const id=$("fwVersion").value;
+  try{
+    await api('/api/firmware/test',{method:'POST',body:JSON.stringify({id})});
+    sessionStorage.setItem('fwTest',id);
+    location.href='/emulator/';
+  }catch(e){toast(e.message,true)}
+};
 $("flashBtn").onclick = () => {
-  $("confirmPort").textContent = $("portSelect").value;
+  const v=latest.versions.find(item=>item.id===$("fwVersion").value);
+  if(!v?.tested||v.ota)return;
+  flashTarget={port:$("portSelect").value,id:v.id,confirm:true};
+  $("confirmPort").textContent=v.version+' · '+v.id.slice(0,8)+' · ADV '+v.adv.slice(0,12)+' → '+flashTarget.port;
   $("flashDialog").showModal();
 };
 $("cancelFlash").onclick = () => $("flashDialog").close();
 $("confirmFlash").onclick = async () => {
-  const port = $("portSelect").value;
   $("flashDialog").close();
   try {
-    const data = await api("/api/flash", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ port, confirm: true }) });
+    const data = await api("/api/flash", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(flashTarget) });
     log(data.message);
     toast(data.message);
     await refresh();
@@ -791,72 +790,36 @@ setInterval(refresh, 2200);
 </html>
 
 <!-- Connection-first presentation. Existing operation handlers remain authoritative. -->
-<style>
-:root{--paper:#f5f5f0;--ink:#242923;--muted:#697067;--line:#dedfd7;--accent:#41663d}
-html,body{background:var(--paper)!important;color:var(--ink)!important;font-family:"Avenir Next",Avenir,sans-serif!important;margin:0;min-height:100%}
-body:before,body:after{display:none!important}
-body>*:not(#simpleCompanion):not(dialog):not(#toast):not(script):not(style){display:none!important}
-#simpleCompanion{max-width:980px;margin:auto;padding:36px 32px 24px;font-size:15px;line-height:1.5}
-#simpleCompanion *{box-sizing:border-box;letter-spacing:normal}
-.simple-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:28px;gap:16px}
-.simple-head h1{font-size:24px;margin:0;font-weight:600;letter-spacing:-.6px!important}
-.simple-head small{color:var(--muted)}
-.connection{padding:22px 24px;border:1px solid var(--line);border-radius:14px;background:#fff;margin-bottom:24px}
-.connection h2{font-size:20px;margin:0 0 6px;font-weight:600}
-.connection p{margin:0;color:var(--muted);max-width:720px}
-.connection .connections{display:flex;gap:20px;flex-wrap:wrap;margin-top:14px;font-size:13px;color:var(--muted)}
-.simple-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
-.simple-panel{background:#fff;border:1px solid var(--line);border-radius:14px;padding:22px;min-width:0}
-.simple-panel h2{font-size:19px;margin:0 0 8px;font-weight:600}
-.simple-panel p{color:var(--muted);font-size:13px;margin:0 0 18px;min-height:58px}
-#simpleCompanion .btn,#simpleConfirm .btn{font-family:inherit;font-size:13px;text-transform:none;background:#f3f4ef;border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:10px 14px;cursor:pointer;box-shadow:none;white-space:normal}
-#simpleCompanion .btn:hover,#simpleConfirm .btn:hover{background:#e9ede3;border-color:#acbba5}
-#simpleCompanion .btn:disabled,#simpleConfirm .btn:disabled{opacity:.45;cursor:not-allowed}
-#simpleCompanion .primary,#simpleConfirm .primary{background:var(--accent);color:#fff;border-color:var(--accent)}
-.simple-panel .btn{width:100%;margin-bottom:9px}
-#simpleCompanion .drop{display:block;min-height:0;text-align:center;padding:15px 10px;border:1px dashed #c7cebf;border-radius:8px;background:transparent;color:var(--muted);font-family:inherit;font-size:13px;cursor:pointer}
-#simpleCompanion .drop input{position:absolute;width:1px;height:1px;opacity:0}
-#simpleCompanion .drop.locked{opacity:.45;cursor:not-allowed}
-#simpleCompanion .drop b{display:block;font-family:inherit;font-size:13px;color:var(--ink)}
-#simpleCompanion .drop span{font-size:11px}
-#simpleCompanion .progress{margin-top:8px}
-.simple-help{font-size:12px;color:var(--muted);margin:12px 0 0!important;min-height:0!important}
-.simple-result{margin:24px 0;border-top:1px solid var(--line);padding-top:18px}
-.simple-result summary,#simpleCompanion>details>summary{cursor:pointer;color:var(--muted);font-size:13px}
-#simpleCompanion .terminal{margin-top:12px;background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:8px;font-size:12px;max-height:200px;min-height:70px;white-space:pre-wrap;overflow:auto;font-family:Menlo,monospace;padding:12px}
-.simple-job{margin-bottom:10px;font-size:14px}
-.simple-extra{margin-top:16px;display:grid;grid-template-columns:1fr 1fr;gap:16px}
-#simpleCompanion .card{background:white;border:1px solid var(--line);box-shadow:none;border-radius:12px;padding:20px;color:var(--ink)}
-#simpleCompanion .card h2{font-family:inherit;font-size:18px;color:var(--ink)}
-#simpleCompanion .card p,#simpleCompanion .card .tiny{color:var(--muted)}
-#simpleCompanion .eyebrow,#simpleCompanion .card .eyebrow{display:none}
-#simpleCompanion select{max-width:100%;background:#fff;color:var(--ink);border:1px solid var(--line);padding:8px;border-radius:6px}
-#simpleCompanion .actions{display:flex;gap:8px;flex-wrap:wrap}
-#simpleCompanion footer{margin-top:28px;font-size:12px;color:var(--muted)}
-#simpleConfirm{width:min(520px,90vw);border:1px solid var(--line);border-radius:14px;background:var(--paper);color:var(--ink);padding:24px;font-family:"Avenir Next",Avenir,sans-serif}
-#simpleConfirm::backdrop{background:#18201855}
-#simpleConfirm .intent-result{color:var(--ink);background:#fff;border:1px solid var(--line);padding:14px;margin:16px 0;font-size:13px}
-#simpleConfirm h2{font-size:20px}
-#simpleConfirm .actions{display:flex;gap:10px}
-#toast{font-family:"Avenir Next",Avenir,sans-serif}
-@media(max-width:760px){#simpleCompanion{padding:24px 18px}.simple-grid{grid-template-columns:1fr}.simple-panel p{min-height:0}.simple-extra{grid-template-columns:1fr}.simple-head h1{font-size:22px}.connection{padding:18px}}
-</style>
+
 <script>
 (() => {
   const el = id => document.getElementById(id);
   const root = document.createElement('div'); root.id='simpleCompanion';
-  root.innerHTML=`<header class="simple-head"><div><h1>Cardputer Companion</h1><small>Music, video, books and recordings. Local on your Mac.</small></div><div id="simpleRefresh"></div></header>
-  <section class="connection" aria-live="polite"><h2 id="simpleConnectionTitle">Connect Cardputer</h2><p id="simpleConnectionHelp">Checking connection…</p><div class="connections"><span id="simpleSD"></span><span id="simpleUSB"></span></div></section>
-  <div class="simple-grid">
-    <section class="simple-panel" id="simpleMusic"><h2>Music</h2><p>Sync your local music folder or add MP3 files. Insert the SD into your Mac card reader.</p><button class="btn primary" id="simpleSyncMusic">Sync music</button></section>
-    <section class="simple-panel" id="simpleBooks"><h2>Books</h2><p>Copy books to SD. EPUB, FB2 and TXT are prepared for reading on Cardputer.</p><button class="btn primary" id="simpleSyncBooks">Sync books</button></section>
-    <section class="simple-panel" id="simpleVoice"><h2>Recordings</h2><p>Open Transfer on Cardputer and join its Wi-Fi from your Mac. USB alone cannot export recordings.</p><div id="simpleVoiceActions"></div><p class="simple-help">Originals stay on the device. Transcription requires a separately installed local engine.</p></section>
-  </div>
-  <section class="simple-panel" id="simpleVideo"><h2>Video</h2>
-    <p>Downloads / Cardputer Local / Video Source → SD / video · 240 × 135 · 12 fps · mono<br>
-    Name one clip BOOT.mp4 for startup (up to 10 seconds). Other clips appear in VIDEO. Requires FFmpeg.</p>
-    <button class="btn primary" id="simpleSyncVideo" disabled>Convert and sync videos</button>
-    <details id="videoFolders"><summary>Manage playlists on this Mac</summary>
+  root.innerHTML=`<header class="bar"><h1 class="brand">Pocket OS</h1>
+   <span class="mode" aria-current="page">Companion</span>
+   <button id="openBoard" class="mode">Emulator</button><a class="mode" href="/studio/">PLAUD Studio</a>
+   <div class="end" id="simpleRefresh"></div></header>
+  <section class="rack plate">
+    <div class="lcd" id="panelMark" aria-hidden="true">
+     <svg viewBox="0 0 108 56" fill="currentColor"><rect x="2" y="2" width="104" height="52" rx="4" fill="none" stroke="currentColor"/>
+     <path stroke="currentColor" fill="none" d="M25 6h44v21H25zM80 5h21v22H80zM84 9h13v9H84zM84 21h7m2 0h4M6 22h15"/>
+     <text x="6" y="17" font-size="8" font-weight="bold">ADV</text><text x="30" y="20" font-size="10">&gt;_</text><defs><pattern id="keyset" x="6" y="31" width="7" height="5" patternUnits="userSpaceOnUse"><rect width="5" height="3" rx=".8"/></pattern></defs><rect x="6" y="31" width="98" height="20" fill="url(#keyset)"/></svg>
+    </div>
+    <div class="readout"><div class="rack"><h2 id="simpleConnectionTitle">Cardputer ADV</h2>
+      <div class="signals end"><button id="wireless" title="Review wireless sync">Wi-Fi</button><span id="simpleSD"><i class="led"></i> SD</span><span id="simpleUSB"><i class="led"></i> USB</span></div></div>
+      <p id="simpleConnectionHelp">Checking devices…</p>
+      <div class="rack"><small id="sdInfo"></small><small class="end" id="freeSD"></small></div>
+      <div class="space"><i id="spaceUsed"></i></div></div>
+  </section>
+  <div class="strip">Library</div>
+  <section class="channel"><span class="index">01</span><h2>Music</h2><small>MP3 / SD</small>
+    <div class="rowActions" id="simpleMusic"><button class="btn primary" id="simpleSyncMusic">Sync music</button></div></section>
+  <section class="channel"><span class="index">02</span><h2>Books</h2><small>EPUB · FB2 · TXT / SD · Wi-Fi</small>
+    <div class="rowActions" id="simpleBooks"><button class="btn primary" id="simpleSyncBooks">Sync books</button></div></section>
+  <section class="channel" id="simpleVideo"><span class="index">03</span><h2>Video</h2><small>240 × 135 / SD</small>
+    <div class="rowActions"><button id="playlistToggle" aria-expanded="false" aria-controls="videoFolders">Playlists</button>
+    <button class="btn primary" id="simpleSyncVideo" title="Convert and sync videos" disabled>Sync videos</button></div></section>
+    <details id="videoFolders"><summary hidden>Video playlists</summary>
       <div class="videoRow"><label>Folder <select id="videoFrom"></select></label>
         <button class="btn" id="videoRefresh">Refresh</button>
         <input id="videoName" aria-label="Playlist name" maxlength="32" placeholder="New playlist name">
@@ -866,34 +829,370 @@ body>*:not(#simpleCompanion):not(dialog):not(#toast):not(script):not(style){disp
         <button class="btn" id="videoMove" disabled>Move files</button>
         <span id="videoResult" role="status"></span></div>
     </details>
-  </section>
-  <section class="simple-result"><div class="simple-job" id="simpleJob" role="status">Ready</div><details id="simpleLog"><summary>Last operation details</summary></details></section>
-  <details><summary>Additional actions: firmware, notes and time</summary><div class="simple-extra" id="simpleExtra"></div><p><a href="/studio/" style="color:inherit">[ PLAUD Link / 3D Studio ]</a> — optional simulator and shared sessions. No account connected.</p></details>
-  <footer>No automatic transfers or flashing. Wait for operations to finish, then eject the SD in Finder.</footer>`;
+  <section class="channel" id="simpleVoice"><span class="index">04</span><h2>Voice</h2>
+   <small>DIRECT · For HOME use Wi-Fi</small><div class="rowActions" id="simpleVoiceActions"></div></section>
+  <details id="deviceTools"><summary>Device &nbsp; / &nbsp; Firmware · Notes · Clock</summary><div class="simple-extra" id="simpleExtra"></div></details>
+  <div class="controls"><div id="simpleJob" role="status">Ready</div><button hidden id="virtualSD" title="Prepare music, books and video from local folders for the emulator only">Sync virtual SD</button><button id="showLog" aria-controls="simpleLog" aria-expanded="false">Log</button></div>
+  <details id="simpleLog"><summary hidden>Operation log</summary></details>`;
   document.body.append(root);
   function move(id, target, label) {const node=el(id);if(!node)return;el(target).append(node);if(label)node.textContent=label;return node;}
-  move('refreshBtn','simpleRefresh','Refresh');
+  function disclosure(button, panel){
+    el(button).onclick=()=>{el(panel).open=!el(panel).open};
+    el(panel).addEventListener('toggle',()=>el(button).setAttribute('aria-expanded',String(el(panel).open)));
+  }
+  const wifi=el('wifiDialog'), rows=el('wifiRows'), hint=el('wifiStatus');
+  const section=el('wifiSection');
+  section.onchange=()=>{
+    resetLink();
+    el('otaHint').parentElement.hidden=update.hidden=section.value==='books';
+    hint.textContent=update.hidden?'Books Source → ADV · Preview to select titles.':'';
+  };
+  const mode=el('wifiMode'), ota=el('otaDialog'), update=el('updateWiFi');
+  let lastWifiJob=null,plan=null,online=false,checking=false,linkGeneration=0,linkTimer,otaTarget;
+  const home=()=>mode.value==='home';
+  const selectedBuild=()=>latest?.versions?.find(v=>v.id===el('fwVersion').value);
+  function updateState(){
+    const v=selectedBuild();
+    const eligible=v?.tested && v.ota===true;
+    update.disabled=checking||!plan||!!plan.books||!online||!eligible;
+    el('otaHint').textContent=eligible?'Firmware · '+v.version+' · ADV '+v.adv.slice(0,12):'Select a tested OTA build in Firmware.';
+  }
+  function forget(id){
+    if(id)api('/api/wifi/forget',{method:'POST',body:JSON.stringify({id})}).catch(()=>{});
+  }
+  function resetPlan(){
+    forget(plan?.id);
+    rows.replaceChildren();plan=null;hint.textContent='';
+    el('applyWiFi').disabled=true;
+    updateState();
+  }
+  function clearHome(){
+    for(const id of ['homeIP','homeCert','homePin'])el(id).value='';
+  }
+  function resetLink(){
+    ++linkGeneration;clearTimeout(linkTimer);
+    online=false;checking=false;resetPlan();
+    el('homeFields').hidden=!home();
+    el('directHelp').hidden=home();
+    el('wifiLink').classList.remove('ready');
+    el('wifiLink').textContent=home()?'HTTPS · Verify on preview':'Checking link…';
+    el('previewWiFi').disabled=!home();
+    if(!home())checkLink(linkGeneration);
+  }
+  window.addEventListener('pagehide',()=>{clearHome();if(wifi.open)wifi.close()});
+  let devices=[];
+  const selectedHome=()=>devices.find(d=>d.ip===el('homeDevice').value);
+  const postEmpty=path=>api('/api/wifi/'+path,{method:'POST',body:'{}'});
+  function selectHome(){
+    clearHome();
+    resetLink();
+    const d=selectedHome();
+    el('homeManual').hidden=!!d;
+    el('homeLogin').hidden=!!d?.known;
+    el('homeCompare').hidden=!d||d.known;
+    el('homeMatch').checked=false;
+    el('homeSave').checked=!!d&&!d.known;
+    if(d){
+      el('homeIP').value=d.ip;
+      el('homeCert').value=d.cert;
+      el('wifiLink').textContent=d.cached?'No reply · Preview will verify the last IP.':d.known?'Saved ADV · Preview to verify':'Compare ID on ADV before entering the PIN.';
+    }
+  }
+  async function findHome(){
+    devices=[];
+    el('homeForget').textContent='Forget';
+    el('homeDevice').replaceChildren(new Option('Manual',''));
+    selectHome();
+    const gen=linkGeneration;
+    el('wifiLink').textContent='Finding Cardputer…';
+    el('previewWiFi').disabled=true;
+    try{
+      const data=await postEmpty('discover');
+      if(!wifi.open||gen!==linkGeneration||!home())return;
+      devices=data.devices;
+      el('homeForget').hidden=!data.saved;
+      for(const d of devices)el('homeDevice').add(new Option((d.cached?'Last IP · ':d.known?'Saved · ':'ID ')+d.cert.toUpperCase(),d.ip));
+      if(devices.length){
+        el('homeDevice').value=devices[0].ip;
+        selectHome();
+      }else{
+        el('wifiLink').textContent='No reply · Open HOME and retry or use Manual.';
+      }
+    }catch{
+      if(gen===linkGeneration)el('wifiLink').textContent='Discovery unavailable · Use Manual.';
+    }finally{
+      if(gen===linkGeneration)el('previewWiFi').disabled=false;
+    }
+  }
+  function changeMode(){
+    clearHome();resetLink();
+    if(home())findHome();
+  }
+  mode.onchange=()=>{try{localStorage.setItem('adv.transfer',mode.value)}catch{}changeMode()};
+  el('homeFind').onclick=findHome;
+  el('homeDevice').onchange=selectHome;
+  el('homeForget').onclick=async()=>{
+    if(el('homeForget').textContent!=='Confirm'){
+      el('homeForget').textContent='Confirm';
+      hint.textContent='Forget on this Mac? H → P on ADV revokes all Macs.';
+      setTimeout(()=>{el('homeForget').textContent='Forget'},4000);
+      return;
+    }
+    el('homeForget').textContent='Forget';
+    try{await postEmpty('unpair');if(wifi.open&&home())findHome()}
+    catch(e){hint.textContent=e.message}
+  };
+  el('homeFields').oninput=e=>{if(e.target.id!=='homeDevice')resetLink()};
+  const messages={
+    no_address:'No Transfer IP · Check Wi-Fi and the current password.',
+    no_reply:'Local IP · No reply from 192.168.4.1',
+    other:'Local IP · Unexpected device response',
+    online:'Transfer online · Ready for preview',
+    unavailable:'Companion service unavailable'
+  };
+  let events=[];
+  try{events=JSON.parse(localStorage.getItem('adv.link')||'[]').slice(-16)}catch{}
+  function recordLink(message){
+    if(!events.at(-1)?.endsWith(message)){
+      events.push(new Date().toLocaleTimeString('en-GB')+'  '+message);
+      events=events.slice(-16);
+      try{localStorage.setItem('adv.link',JSON.stringify(events))}catch{}
+    }
+    el('linkEvents').textContent=events.join('\n');
+  }
+  async function checkLink(gen){
+    if(!wifi.open||home()||gen!==linkGeneration)return;
+    if(!checking){
+      let status='unavailable';
+      try{status=(await api('/api/wifi/link',{method:'POST',body:'{}'})).link}catch{}
+      if(!wifi.open||gen!==linkGeneration||checking)return;
+      online=status==='online';
+      const text=messages[status]||messages.unavailable;
+      el('wifiLink').textContent=text;
+      el('wifiLink').classList.toggle('ready',online);
+      recordLink(text);
+      if(!online&&plan){
+        resetPlan();hint.textContent='Review files again after reconnecting.';
+        el('applyWiFi').disabled=true;
+      }
+      el('previewWiFi').disabled=!online;
+    }
+    linkTimer=setTimeout(()=>checkLink(gen),2500);
+  }
+  wifi.addEventListener('close',()=>{
+    linkGeneration++;clearTimeout(linkTimer);clearHome();resetPlan();
+  });
+  function choices(){
+    return [...rows.querySelectorAll('input:checked')].map(box=>box.value);
+  }
+  rows.onchange=()=>{
+    const chosen=new Set(choices());
+    const total=plan?.books?.reduce((sum,b)=>sum+(chosen.has(b.id)?b.size:0),0)||0;
+    const full=plan?.books&&total+65536>plan.free;
+    if(plan?.books)hint.textContent=full?'Not enough SD space':chosen.size+' selected · '+fmt(total)+' + catalog';
+    el('applyWiFi').disabled=checking||!plan||!chosen.size||!!full;
+  };
+  el('wireless').onclick=()=>{
+    try{if(localStorage.getItem('adv.transfer')==='home')mode.value='home'}catch{}
+    wifi.showModal();
+    changeMode();
+  };
+  el('wifiClose').onclick=()=>wifi.close();
+  el('previewWiFi').onclick=async()=>{
+    resetPlan();
+    const d=home()&&selectedHome();
+    if(d&&!d.known&&!el('homeMatch').checked){hint.textContent='Confirm the matching ID first.';return}
+    const payload=d?.known?{mode:'paired',ip:d.ip}:home()?{mode:el('homeSave').checked?'remember':'home',ip:el('homeIP').value.trim(),cert:el('homeCert').value.trim(),pin:el('homePin').value}:{};
+    if(home()&&!d?.known&&(!/^[0-9.]{7,15}$/.test(payload.ip)||!/^[a-f0-9]{12}$/i.test(payload.cert)||!/^\d{8}$/.test(payload.pin))){
+      hint.textContent='Check IPv4, 12 hex digits and 8-digit PIN.';return;
+    }
+    el('previewWiFi').disabled=true;
+    const gen=++linkGeneration;
+    clearTimeout(linkTimer);
+    checking=true;
+    if(section.value==='books')payload.section='books';
+    hint.textContent=payload.section?'Comparing books…':'Reading inventory…';
+    try{
+      const result=await api('/api/wifi/preview',{method:'POST',body:JSON.stringify(payload)});
+      if(gen!==linkGeneration||!wifi.open){forget(result.plan.id);return}
+      plan=result.plan;
+      online=true;
+      if(home()){
+        if(plan.pairingUnavailable)el('homeSave').checked=false;
+        else if(payload.mode==='remember'){
+          if(d)d.known=true;
+          else{
+            devices.push({ip:payload.ip,cert:payload.cert,known:true});
+            el('homeDevice').add(new Option('Saved · '+payload.cert.toUpperCase(),payload.ip),0);
+            el('homeDevice').selectedIndex=0;
+            el('homeManual').hidden=true;
+          }
+          el('homeForget').hidden=false;
+          el('homePin').value='';
+          el('homeLogin').hidden=true;
+        }
+        el('wifiLink').textContent=plan.pairingUnavailable?'HOME · Connected once. Update ADV to remember.':payload.mode==='remember'?'HOME · Paired':'HOME · Certificate verified';
+        el('wifiLink').classList.add('ready');
+      }
+      recordLink('Preview ready');
+      const space=!plan.sd?'Notes unavailable':plan.free==null?'SD space unknown':fmt(plan.free)+' free';
+      hint.textContent='ADV · '+plan.device.slice(-6).toUpperCase()+' · '+space;
+      function row(action,label,files,enabled=true){
+        const line=document.createElement('label'), box=document.createElement('input');
+        box.type='checkbox';box.value=action;box.disabled=!enabled;
+        line.append(box,document.createTextNode(label));rows.append(line);
+        if(files?.length){
+          const details=document.createElement('details'), summary=document.createElement('summary');
+          summary.textContent=files.length===1?'1 file':files.length+' files';
+          details.append(summary,document.createTextNode(files.join(' · ')));
+          rows.append(details);
+        }
+      }
+      if(plan.books){
+        const info=document.createElement('small');
+        info.textContent=plan.same+' current · '+plan.duplicates+(plan.duplicates===1?' duplicate · ':' duplicates · ')+plan.skipped.length+' skipped';
+        rows.append(info);
+        if(plan.skipped.length)info.append(document.createTextNode(' · '+plan.skipped.join(', ')));
+        if(!plan.books.length)hint.textContent=plan.same?'Books up to date':'No transferable titles in Books Source';
+        for(const book of plan.books){
+          row(book.id,(book.size?'+ '+fmt(book.size):'Title only')+' · '+book.title+(book.author?' — '+book.author:''));
+          rows.lastElementChild.className='wifiBook';
+          rows.lastElementChild.title=book.source+' → '+book.name;
+        }
+        return;
+      }
+      row('pull','Notes → Mac',plan.pull,plan.pull.length>0);
+      row('push','Notes Export → ADV · '+fmt(plan.size),plan.push,plan.push.length>0&&(plan.free==null||plan.free>=plan.size));
+      rows.querySelector('input[value=push]').parentElement.title='~/Downloads/Cardputer Local/Notes Export · 8.3 TXT · 256 KiB max';
+      row('voice','Voice → Mac',plan.voice,plan.voice.length>0);
+      row('clock','Set device clock');
+      const info=document.createElement('small');
+      info.textContent=[plan.conflicts.length?'Name conflicts skipped: '+plan.conflicts.join(', '):'',
+        plan.skipped?plan.skipped+' unsupported notes':'',
+        plan.push.length&&!plan.verified?'Legacy firmware · verification after upload':'',
+        plan.free>=0&&plan.free!=null&&plan.size>plan.free?'Not enough SD space':'',
+        !plan.pull.length&&!plan.push.length&&!plan.voice.length&&plan.sd?'No new files':''].filter(Boolean).join(' · ');
+      rows.append(info);
+    }catch(e){
+      if(gen===linkGeneration){
+        hint.textContent=e.message;recordLink('Preview failed');
+        el('wifiLink').textContent='Check ADV';el('wifiLink').classList.remove('ready');
+      }
+    }finally{
+      if(gen===linkGeneration){
+        checking=false;updateState();
+        if(home())el('previewWiFi').disabled=false;
+        else checkLink(gen);
+      }
+    }
+  };
+  async function submitWiFi(route,payload){
+    if(!plan||payload.id!==plan.id||checking||!online)return;
+    const gen=++linkGeneration;
+    clearTimeout(linkTimer);checking=true;
+    for(const input of el('homeFields').querySelectorAll('input,button,select'))input.disabled=true;
+    section.disabled=mode.disabled=el('previewWiFi').disabled=el('applyWiFi').disabled=update.disabled=true;
+    try{
+      await api('/api/wifi/'+route,{method:'POST',body:JSON.stringify({...payload,confirm:true})});
+      if(gen===linkGeneration){plan=null;wifi.close()}
+      await refresh();
+    }catch(e){
+      if(gen===linkGeneration){resetLink();hint.textContent=e.message}
+    }finally{
+      section.disabled=mode.disabled=false;
+      for(const input of el('homeFields').querySelectorAll('input,button,select'))input.disabled=false;
+    }
+  }
+  el('applyWiFi').onclick=()=>{
+    const actions=choices();
+    if(plan&&actions.length)submitWiFi('apply',{id:plan.id,actions});
+  };
+  update.onclick=()=>{
+    updateState();
+    if(update.disabled)return;
+    const v=selectedBuild();
+    otaTarget={id:plan.id,version:v.id,sha256:v.adv};
+    el('otaTarget').textContent='ADV '+plan.device.slice(-6).toUpperCase()+' · '+v.version+' · SHA-256 '+v.adv.slice(0,12);
+    ota.showModal();
+  };
+  el('cancelOTA').onclick=()=>ota.close();
+  el('confirmOTA').onclick=()=>{
+    ota.close();
+    if(!plan||plan.id!==otaTarget.id||selectedBuild()?.id!==otaTarget.version){
+      hint.textContent='Selection changed. Preview again.';return;
+    }
+    submitWiFi('ota',otaTarget);
+  };
+  disclosure('playlistToggle','videoFolders');
+  disclosure('showLog','simpleLog');
+  el('openBoard').onclick=async()=>{
+    el('openBoard').disabled=true;
+    try{
+      const info=await api('/api/plaud/cardputer/info');
+      if(!info.available)throw Error('Emulator not installed. See docs/EMULATOR.md.');
+      await api('/api/plaud/cardputer/start',{method:'POST',body:'{}'});
+      location.href='/emulator/';
+    } catch(e){toast(e.message,true);el('openBoard').disabled=false}
+  };
+  const icons={
+    refresh:'M2 7a6 6 0 0 1 10-3l2 2m0-4v4h-4 M14 9a6 6 0 0 1-10 3l-2-2m0 4v-4h4',
+    sync:'M2 5h12l-3-3M14 11H2l3 3',
+    list:'M2 4h1m3 0h8M2 8h1m3 0h8M2 12h1m3 0h8',
+    save:'M8 2v8m-3-3 3 3 3-3M2 10v3h12v-3',
+    log:'M2 4l4 4-4 4m6 0h6'
+  };
+  function compact(id,label,description,icon){
+    const button=el(id);
+    button.title=description;
+    button.setAttribute('aria-label',description);
+    button.textContent=label;
+    if(icon)button.insertAdjacentHTML('afterbegin',`<svg class="actionIcon" viewBox="0 0 16 16" aria-hidden="true"><path d="${icons[icon]}"/></svg>`);
+  }
+  move('refreshBtn','simpleRefresh');
+  compact('refreshBtn','','Refresh device status','refresh');
+  compact('playlistToggle','Lists','Manage video playlists','list');
+  compact('showLog','Log','Operation log','log');
+  for(const [kind,name] of [['Music','music'],['Books','books'],['Video','videos']]){
+    compact('simpleSync'+kind,'SD','Sync '+name+' to physical SD','sync');
+  }
+  compact('virtualSD','Virtual SD','Sync music, books and video to the emulator only');
   move('musicDrop','simpleMusic'); move('musicProgress','simpleMusic');
   move('bookDrop','simpleBooks'); move('bookProgress','simpleBooks');
-  [['musicDrop','Add MP3','Choose or drop files'],['bookDrop','Add books','EPUB, FB2 or TXT']].forEach(([id,title,hint])=>{
+  for(const [id,drop] of [['simpleMusic','musicDrop'],['simpleBooks','bookDrop']]){
+    el(id).prepend(el(drop));
+  }
+  [['musicDrop','+ MP3','Add MP3 files'],['bookDrop','+ Book','Add books (EPUB, FB2 or TXT)']].forEach(([id,title,hint])=>{
     const node=el(id),input=node.querySelector('input');node.replaceChildren();const b=document.createElement('b');b.textContent=title;const span=document.createElement('span');span.textContent=hint;node.append(b,span,input);
-    input.setAttribute('aria-label',title);
+    node.title=hint;input.setAttribute('aria-label',hint);
   });
-  move('syncVoiceBtn','simpleVoiceActions','Save recordings to Mac');
-  move('transcribeVoiceBtn','simpleVoiceActions','Transcribe on Mac');
+  move('transcribeVoiceBtn','simpleVoiceActions','Transcribe');
+  move('syncVoiceBtn','simpleVoiceActions');
+  compact('syncVoiceBtn','Mac','Save recordings to Mac','save');
+  compact('transcribeVoiceBtn','→ TXT','Transcribe recordings on Mac');
   move('terminal','simpleLog');
   move('firmware','simpleExtra');
   const firmware=el('firmware');firmware.querySelector('h2').textContent='Firmware';
-  const fp=firmware.querySelector('p');if(fp)fp.textContent='Requires USB and the build environment. Internal recordings must be backed up over Transfer Wi-Fi before flashing.';
-  el('buildBtn').textContent='Build';el('flashBtn').textContent='Flash…';
-  const extras=document.createElement('section');extras.className='card';extras.id='simpleUtilities';extras.innerHTML='<h2>Other actions</h2><p>Notes are copied to Mac without deleting card originals. Clock sync requires Transfer Wi-Fi.</p><div class="actions" id="simpleUtilityActions"></div>';el('simpleExtra').append(extras);
+  el('deviceTools').addEventListener('toggle',()=>{
+    if(el('deviceTools').open)el('deviceTools').scrollIntoView({block:'nearest'});
+  });
+  if(location.hash==='#firmware'){
+    el('deviceTools').open=true;
+    requestAnimationFrame(()=>firmware.scrollIntoView({block:'nearest'}));
+  }
+  const extras=document.createElement('section');extras.className='card';extras.id='simpleUtilities';extras.innerHTML='<h2>Other actions</h2><p>Notes via SD. Clock via DIRECT. For HOME use Wi-Fi.</p><div class="actions" id="simpleUtilityActions"></div>';el('simpleExtra').append(extras);
   el('deleteNotesAfter').checked=false;
   move('syncNotesBtn','simpleUtilityActions','Save notes');move('timeBtn','simpleUtilityActions','Set clock');
-  const dialog=document.createElement('dialog');dialog.id='simpleConfirm';dialog.innerHTML='<h2>Confirm transfer</h2><p>Uses the configured local source folder. Original Mac files are preserved.</p><div id="simpleIntentResult"></div><div class="actions" id="simpleIntentActions"></div>';document.body.append(dialog);
+  const dialog=document.createElement('dialog');dialog.id='simpleConfirm';dialog.innerHTML='<h2>Confirm transfer</h2><p>Originals stay on your Mac.</p><div id="simpleIntentResult"></div><div class="actions" id="simpleIntentActions"></div>';document.body.append(dialog);
   move('intentResult','simpleIntentResult');move('intentConfirmBtn','simpleIntentActions','Transfer');move('intentCancelBtn','simpleIntentActions','Cancel');
   el('intentCancelBtn').addEventListener('click',()=>dialog.close());
   dialog.addEventListener('cancel',()=>el('intentCancelBtn').click());
-  function sync(kind){el('intentInput').value=`sync ${kind} to sd`;el('intentResolveBtn').click();dialog.showModal();}
+  async function sync(kind){
+    el('intentInput').value=`sync ${kind} to sd`;
+    try {
+      await resolveIntent();
+      if(latest?.job?.pending_intent?.intent==='sync_'+kind && !dialog.open)dialog.showModal();
+    }catch(error){toast(error.message,true)}
+  }
   el('simpleSyncMusic').onclick=()=>sync('music');el('simpleSyncBooks').onclick=()=>sync('books');
   const from = el('videoFrom'), to = el('videoTo'), files = el('videoFiles');
   let groups = [], editing = false, videoSyncPending = false;
@@ -914,7 +1213,7 @@ body>*:not(#simpleCompanion):not(dialog):not(#toast):not(script):not(style){disp
         label.append(box,document.createTextNode(' '+name));files.append(label);
       }
     }
-    if(!files.children.length) files.textContent='No clips here. Add videos in Finder or move them from another folder.';
+    if(!files.children.length) files.textContent='Empty folder';
     updateMove();
   }
   async function library(action,params={}){
@@ -933,7 +1232,7 @@ body>*:not(#simpleCompanion):not(dialog):not(#toast):not(script):not(style){disp
       if(action==='create'){el('videoName').value='';}
       showClips();
       if(action==='create')to.value=params.name;
-      result.textContent=action==='list'?'BOOT stays in Video Source.':'Saved on Mac. Sync videos to update SD.';
+      result.textContent=action==='list'?'':'Saved · Sync to update SD';
     }catch(e){result.textContent=e.message}
     finally{
       editing=false;
@@ -974,13 +1273,42 @@ body>*:not(#simpleCompanion):not(dialog):not(#toast):not(script):not(style){disp
     const ready=actualStatus?.sd?.ready===true;
     const hasUSB=Boolean(actualStatus?.usb_ports?.length);
     const state=String(actualStatus?.job?.state || 'UNKNOWN').toUpperCase();const running=state==='RUNNING';
-    el('simpleConnectionTitle').textContent=!actualStatus?'Checking connection…':ready?'SD connected':hasUSB?'Cardputer detected over USB':'Connect Cardputer';
-    el('simpleConnectionHelp').textContent=ready?'Ready to transfer music, videos and books. Choose an action below.':'For music, videos and books, insert SD into your Mac card reader. For recordings, open Transfer and join Cardputer Wi-Fi.';
-    el('simpleSD').textContent=!actualStatus?'SD: checking':ready?`SD: ${el('musicCount').textContent} tracks · ${el('bookCount').textContent} books`:'SD: not connected';
-    el('simpleUSB').textContent=!actualStatus?'USB: checking':hasUSB?'USB: detected (flashing)':'USB: not detected';
+    const sd=actualStatus?.sd;
+    el('simpleConnectionTitle').textContent=ready?'Cardputer ADV / '+sd.path.split('/').pop():'Cardputer ADV';
+    el('simpleConnectionHelp').textContent=!actualStatus?'Checking devices…':ready?'SD mounted':hasUSB?'USB connected':'No device connected';
+    el('simpleSD').classList.toggle('on',ready);
+    el('simpleUSB').classList.toggle('on',hasUSB);
+    el('sdInfo').textContent=ready?sd.music+' tracks · '+sd.books+' books · '+sd.notes+' notes':'Books via Wi-Fi · SD for music and video';
+    el('freeSD').textContent=ready?fmt(sd.free)+' free':'';
+    el('spaceUsed').style.width=(ready&&sd.total?100*sd.used/sd.total:0)+'%';
     el('simpleSyncVideo').disabled=!ready||running;el('simpleSyncMusic').disabled=!ready||running;el('simpleSyncBooks').disabled=!ready||running;
-    el('simpleJob').textContent=!actualStatus?'Waiting for Companion…':running?'Operation in progress. Keep the device connected.':state.includes('FAIL')||state.includes('ERROR')?'Operation did not finish. Open the details below.':state.includes('DONE')||state.includes('SUCCESS')?'Operation completed.':'Ready';
-    const output=el('terminal').textContent;if(output!==lastTerminal){if(lastTerminal||running)el('simpleLog').open=true;lastTerminal=output;}
+    el('simpleJob').textContent=!actualStatus?'Waiting for Companion…':running?'Operation in progress. Keep the device connected.':state.includes('FAIL')||state.includes('ERROR')?'Failed · Check log':state.includes('DONE')||state.includes('SUCCESS')?'Done':'Ready';
+    const output=el('terminal').textContent;if(output!==lastTerminal){if(/FAILED|ERROR/.test(state))el('simpleLog').open=true;lastTerminal=output;}
+    el('simpleJob').classList.toggle('warn',/FAILED|ERROR/.test(state));
+    if(running)el('simpleJob').textContent=(actualStatus.job.name||'Working')+' · Keep connected';
+    const updating=actualStatus?.job?.name==='VIRTUAL SD';
+    el('virtualSD').disabled=running;
+    if(updating && running)el('simpleJob').textContent='Preparing virtual SD…';
+    if(updating && state==='DONE'){
+      el('simpleJob').textContent='Virtual SD ready';
+
+    }
+    el('wireless').disabled=running;
+    if(wifi.open)updateState();
+    if(actualStatus?.job?.name==='WI-FI OTA'){
+      const lines=actualStatus.job.output.trim().split('\n');
+      el('simpleJob').textContent=running?lines.at(-1):lines.at(-2)||'Check ADV';
+    }
+    if(actualStatus?.job?.name==='WI-FI'){
+      if(!running&&lastWifiJob!==actualStatus.job.output){
+        lastWifiJob=actualStatus.job.output;
+        recordLink(state==='DONE'?'Sync complete':'Sync stopped');
+      }
+      const lines=(actualStatus.job.output||'').trim().split('\n');
+      el('simpleJob').textContent=running?'Wi-Fi · '+lines.at(-1):state==='DONE'?'Wi-Fi sync complete':'Wi-Fi stopped · Check log and preview again';
+    }
+    if(running&&actualStatus.job.name==='BUILD')el('simpleJob').textContent='Building ADV + Emulator…';
+    if(running&&actualStatus.job.name==='FLASH')el('simpleJob').textContent='Updating ADV · Keep USB connected';
     if(running&&dialog.open)dialog.close();
     if(videoSyncPending && actualStatus?.job?.name==='SYNC VIDEO' && !running){
       videoSyncPending=false;
@@ -992,78 +1320,39 @@ body>*:not(#simpleCompanion):not(dialog):not(#toast):not(script):not(style){disp
       else if(/OFFLOAD VOICE/.test(detail)) el('simpleJob').textContent='[!] Recordings not exported. Check Transfer Wi-Fi and firmware Voice API support.';
     }
   }
+  actualStatus=latest?.sd?latest:null;
   present();setInterval(present,750);
+  refresh();
+  el('virtualSD').onclick=async()=>{
+    try {
+      el('virtualSD').disabled=true;
+      await api('/api/virtual-sd',{method:'POST',body:'{}'});
+      el('simpleJob').textContent='Preparing virtual SD…';
+    } catch(e){toast(e.message,true);el('virtualSD').disabled=false}
+  };
+  async function checkBoard(){
+    try{
+      const info=await api('/api/plaud/cardputer/info');
+      el('virtualSD').hidden=!info.virtualSD;
+
+      const b=el('openBoard');
+      b.textContent=info.owned?'Emulator ●':'Emulator';
+      b.title=info.owned?'Return to virtual board':'Start virtual Cardputer';
+    }catch{}
+  }
+  window.addEventListener('pageshow',()=>{el('openBoard').disabled=false; checkBoard()});
+  checkBoard();
 })();
 </script>
 
-<style>
-/* Compact terminal palette; no opacity-based disabled labels. */
-:root{--paper:#101510;--ink:#eef4e8;--muted:#bac7b1;--line:#65745d;--accent:#c4f078;color-scheme:dark}
-html,body,#simpleCompanion,#simpleCompanion *,dialog,dialog *{font-family:Menlo,"DejaVu Sans Mono",monospace!important}
-#simpleCompanion{max-width:1040px;padding:16px 20px;font-size:12px;line-height:1.4}
-#simpleCompanion .simple-head{margin-bottom:12px;align-items:center}
-#simpleCompanion .simple-head h1{font-size:18px;letter-spacing:0!important}
-#simpleCompanion .simple-head h1:before{content:'> ';color:var(--accent)}
-#simpleCompanion .simple-head small{font-size:11px}
-#simpleCompanion .connection{padding:12px 14px;margin-bottom:12px;background:#171e16;border:1px solid var(--line);border-radius:0}
-#simpleCompanion .connection h2{font-size:14px;margin-bottom:4px}
-#simpleCompanion .connection h2:before{content:'[ ';color:var(--accent)}
-#simpleCompanion .connection h2:after{content:' ]';color:var(--accent)}
-#simpleCompanion .connection p{font-size:12px;max-width:none}
-#simpleCompanion .connection .connections{font-size:11px;margin-top:8px;gap:20px;color:var(--accent)}
-#simpleCompanion .simple-grid{gap:10px}
-#simpleCompanion #simpleVideo{margin-top:10px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
-#simpleCompanion #simpleVideo p{flex:1 1 320px;min-height:0;margin:0}
-#simpleCompanion #simpleVideo h2{margin:0}
-#simpleCompanion #simpleSyncVideo{width:auto;margin:0}
-#simpleCompanion .btn.primary:hover:not(:disabled){background:#dcffa5!important;color:#101510!important}
-#simpleCompanion #videoName{color:#eef4e8;background:#101510;border:1px solid #8a9b79;padding:7px}
-#simpleCompanion #videoName::placeholder{color:#bac7b1}
-#simpleCompanion #videoFolders{flex:1 0 100%;min-width:0}
-#simpleCompanion #videoFolders .videoRow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
-#simpleCompanion #videoFolders :is(.btn,select,input){width:auto;margin:0}
-#simpleCompanion #videoFiles{max-height:160px;overflow:auto;margin-top:8px;padding:8px;border:1px dashed currentColor}
-#simpleCompanion #videoFiles label{display:block;cursor:pointer;overflow-wrap:anywhere;padding:4px}
-#simpleCompanion #videoFiles input{appearance:auto;vertical-align:middle;accent-color:#c3ff5e;height:auto}
-#simpleCompanion #videoResult{font-size:12px}
-#simpleCompanion .simple-panel,#simpleCompanion .card{padding:12px;background:#171e16;border:1px solid var(--line);border-radius:0;box-shadow:none}
-#simpleCompanion .simple-panel h2,#simpleCompanion .card h2{font-size:14px;margin:0 0 8px;color:var(--ink)}
-#simpleCompanion .simple-panel h2:before{content:'+ ';color:var(--accent)}
-#simpleCompanion .simple-panel p,#simpleCompanion .card p{font-size:11px;line-height:1.5;min-height:0;margin:0 0 10px;color:var(--muted)}
-#simpleCompanion .btn,#simpleConfirm .btn,dialog .btn{font-size:12px!important;min-height:30px;padding:6px 9px!important;border:1px solid #8b9d7e!important;border-radius:0!important;background:#263422!important;color:#eef4e8!important;opacity:1!important;box-shadow:none!important}
-#simpleCompanion .btn:hover:not(:disabled),dialog .btn:hover:not(:disabled){background:#354a2d!important}
-#simpleCompanion .btn.primary,dialog .btn.primary{background:#c4f078!important;border-color:#c4f078!important;color:#101510!important}
-#simpleCompanion .btn:disabled,dialog .btn:disabled{background:#1a2018!important;border:1px dashed #7b8871!important;color:#b7c2ac!important;opacity:1!important;cursor:not-allowed}
-#simpleCompanion .simple-panel .btn{margin-bottom:6px}
-#simpleCompanion .drop{padding:8px;min-height:0;border:1px dashed #819371;border-radius:0;background:#101510;color:#cbd8bf;opacity:1}
-#simpleCompanion .drop b{font-size:12px;color:#eef4e8}
-#simpleCompanion .drop span{font-size:10px;color:#bac7b1}
-#simpleCompanion .drop.locked{opacity:1;background:#1a2018;border-color:#6d7a63}
-#simpleCompanion .drop.locked b,#simpleCompanion .drop.locked span{color:#b7c2ac}
-#simpleCompanion .simple-help{font-size:10px!important;margin-top:8px!important}
-#simpleCompanion .simple-result{margin:12px 0;padding-top:10px}
-#simpleCompanion .simple-job{font-size:12px;margin-bottom:6px;color:#eef4e8}
-#simpleCompanion summary{font-size:11px!important;color:#cfddc2!important;padding:4px 0}
-#simpleCompanion .simple-extra{margin-top:8px;gap:10px}
-#simpleCompanion .card .badge,#simpleCompanion .card .tag,#simpleCompanion .card .chip{background:#263422;color:#c4f078;border-color:#8b9d7e}
-#simpleCompanion select{font-size:11px;color:#eef4e8;background:#101510;border:1px solid #8b9d7e;border-radius:0;padding:6px}
-#simpleCompanion .terminal{background:#0b100b;color:#e3efd8;border-color:#65745d;border-radius:0;font-size:11px;line-height:1.5;max-height:130px;min-height:0;padding:10px;overflow-wrap:anywhere}
-#simpleCompanion footer{margin-top:12px;font-size:10px;color:#bac7b1}
-#simpleConfirm,dialog{background:#171e16!important;color:#eef4e8!important;border:1px solid #8b9d7e!important;border-radius:0!important;box-shadow:none!important;padding:18px}
-#simpleConfirm p,dialog p,dialog code,dialog strong{color:#eef4e8!important}
-#simpleConfirm .intent-result{background:#101510;color:#eef4e8;border-color:#65745d;font-size:12px}
-#toast,#toast *{background:#182016!important;color:#f0f7e9!important;font-family:Menlo,monospace!important;font-size:12px!important;line-height:1.5!important;border-radius:0!important;opacity:1;overflow-wrap:anywhere;box-shadow:none!important}
-#toast{border:2px solid #edb27e!important;max-width:min(560px,calc(100vw - 32px));padding:12px!important}
-#simpleCompanion :focus-visible,dialog :focus-visible{outline:2px solid #e4f5a6!important;outline-offset:3px}
-@media(max-width:760px){#simpleCompanion{padding:12px}.simple-grid{grid-template-columns:1fr}#simpleCompanion .simple-panel{padding:10px}}
-</style>
+
 <script>
 (() => {
   const toast=document.getElementById('toast');
   if(toast)new MutationObserver(()=>{
     const raw=toast.textContent;
-    if(/cardputer_time_sync|TIME ERROR/.test(raw))toast.textContent='[!] Could not set the clock. Open Transfer, join Cardputer Wi-Fi and retry. Technical details are in the log.';
-    else if(/192\.168\.4\.1|urlopen error|timed out/.test(raw))toast.textContent='[!] Cardputer did not respond over Wi-Fi. Check your Mac network and Transfer mode. Technical details are in the log.';
+    if(/cardputer_time_sync|TIME ERROR/.test(raw))toast.textContent='[!] Could not set the clock. Check Transfer Wi-Fi.';
+    else if(/192\.168\.4\.1|urlopen error|timed out/.test(raw))toast.textContent='[!] Cardputer did not respond over Wi-Fi. Check Transfer Wi-Fi.';
   }).observe(toast,{childList:true,subtree:true,characterData:true});
 })();
 </script>

@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+## 0.3.0-rc7 - 2026-12-31
+
+- Review selected books over Wi-Fi, match converted text by SHA-256 and
+  update titles without sending matching books again. Keep the previous
+  catalog across the FAT rename window.
+
+- Compact Companion, reviewed TXT sync, Voice backup, local firmware pairs
+  and an optional integrated emulator with virtual media.
+- Offline English speech in Reader and Notes. The OTA1 profile adds
+  remembered HOME, DIRECT, paired Wi-Fi updates and spoken USTM-1 replies.
+- Separate factory USB packaging from OTA1 and emulator builds. Include
+  firmware notices and guard the release layout before copying files.
+
 ## 0.3.0-rc6 - 2026-12-13
 
 - Pilot VIDEO with skippable boot playback, single-level folder playlists,

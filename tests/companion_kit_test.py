@@ -23,6 +23,9 @@ with tempfile.TemporaryDirectory() as directory:
         assert "ABVx-Companion/tools/install_companion_app.zsh" in names
         assert "ABVx-Companion/tools/abvx_companion_app.py" in names
         assert "ABVx-Companion/docs/PLAUD_LINK.md" in names
+        assert "ABVx-Companion/docs/WIRELESS_ADV.md" in names
+        assert "ABVx-Companion/tools/home_usb.py" in names
+        assert not any(name.endswith(("home-pair.json", ".img", ".pem", ".key")) for name in names)
         assert "ABVx-Companion/tools/plaud_ui/BRANDING.md" in names
         assert "ABVx-Companion/tools/plaud_ui/plaud-wordmark.png" in names
         assert not any(".app/" in name or "__pycache__" in name for name in names)

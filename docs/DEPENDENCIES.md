@@ -1,14 +1,19 @@
 # Dependency inventory
 
+The [offline synthesizer](../main/speech/README.md) includes repacked
+Flite and CMUdict data. See [licenses](../main/speech/NOTICE) and
+[generator with pinned input hashes](../main/speech/make_tables.py).
+
 Status: maintained reference for the current source tree.
 
 | Dependency | Current version | Source | Distribution boundary |
 | --- | --- | --- | --- |
+| USTM-1 | [5ea206ad](https://github.com/Mingaycat/USTM-1/tree/5ea206ad0f45ee0e7c388cf046e7c05294b2fce6) | Upstream `c_engine/calcseek_engine.{c,h}` and `native/calcseek_weights.{c,h}` | Unmodified in `main/ustm/vendor` with Apache-2.0 LICENSE. Linked only with `POCKET_USTM=ON`. |
 | ESP-IDF | 5.4.4 | https://github.com/espressif/esp-idf | Build toolchain; not vendored |
 | M5Unified | 0.2.21 (`3eaaf828`) | https://github.com/m5stack/M5Unified | Vendored under `components/M5Unified`; preserve its license |
 | M5GFX | 0.2.28 (`d91077b9`) | https://github.com/m5stack/M5GFX | Vendored under `components/M5GFX`; preserve its license |
 | minimp3 | vendored snapshot | https://github.com/lieff/minimp3 | Vendored under `components/minimp3`; preserve notices |
-| Adafruit TCA8418 | local ESP-IDF port | https://github.com/adafruit/Adafruit_TCA8418 | Source under `main/lib`; preserve notices |
+| Adafruit TCA8418 | local ESP-IDF port | https://github.com/adafruit/Adafruit_TCA8418 | Source under `main/lib`. Upstream license.txt blob `799c8575a907c0925a89ace6eb928d88b23dee51` |
 | parakeet-mlx/model weights | optional, user-installed | documented in `VOICE_TO_TEXT.md` | Never bundled in firmware or Companion |
 
 Local vendor patch: the M5Unified 0.2.21 `idf_component.yml` registry dependency

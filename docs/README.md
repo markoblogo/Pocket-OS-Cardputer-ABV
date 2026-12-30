@@ -2,6 +2,10 @@
 
 | Document | Status | Use |
 | --- | --- | --- |
+| [RC7](RELEASE_0.3.0-rc7.md) | Local candidate | Profiles, checksums and known limits |
+| [Wireless ADV](WIRELESS_ADV.md) | OTA1 | Pairing, updates and rollback |
+| [Pocket AI](USTM_POC.md) | Optional | Local English replies and voice |
+| [Companion](COMPANION_DESKTOP.md) | Mac | Installation, libraries, sync and emulator |
 | `INSTALL.md` | Current | Backup, flash and first boot |
 | `SMOKE_TEST.md` | Current acceptance contract | Host and physical-device checks |
 | `HARDWARE_ACCEPTANCE.md` | Open release gate | Evidence required before stable release |

@@ -34,3 +34,11 @@ c++ -std=c++17 -Wall -Wextra -Werror -I main tests/storage_rc5_test.cpp main/not
 
 c++ -std=c++17 -Wall -Wextra -Werror -I tests/video_stub -I main tests/video_playback_test.cpp main/video_player.cpp -o "$work/video_playback"
 "$work/video_playback" "$work"
+cc -O2 -c main/ustm/vendor/calcseek_engine.c -o "$work/engine.o"
+cc -O2 -c main/ustm/vendor/calcseek_weights.c -o "$work/weights.o"
+c++ -std=c++17 -Wall -Wextra -Werror -I main tests/ustm_test.cpp "$work/engine.o" "$work/weights.o" -o "$work/ustm"
+"$work/ustm"
+c++ -std=c++17 -O2 -Wall -Wextra -Werror tests/speech_core_test.cpp main/speech/synth.cpp -o "$work/speech"
+"$work/speech"
+c++ -std=c++17 -Wall -Wextra -Werror -I main tests/book_publish_test.cpp -o "$work/book_publish"
+"$work/book_publish" "$work"
