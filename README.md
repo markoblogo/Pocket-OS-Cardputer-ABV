@@ -52,7 +52,7 @@ PLAUD transcript exports passed manual Companion import, display, deduplication
 and export checks. **Summary was not requested.**
 [Evidence and limits](docs/FIELD_STATUS_2026-12-07.md).
 
-> **0.3.0-rc7 is a pre-release.** Software checks and hardware observations
+> **0.3.0-rc7 is a release candidate.** Software checks and hardware observations
 > are tracked separately. GPS development is paused: the tested CAP responds on
 > I2C but supplies no GNSS UART data. Music, Reader and Games do not require GPS.
 
