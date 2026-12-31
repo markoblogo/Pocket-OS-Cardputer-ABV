@@ -1,83 +1,120 @@
 <p align="center"><img src="docs/media/abvx-icon.png" width="96" alt="ABVx terminal icon"></p>
 
-# Pocket OS / ABVx for Cardputer ADV
+# Pocket OS for M5Stack Cardputer ADV
 
 [![Checks](https://github.com/markoblogo/Pocket-OS-Cardputer-ABV/actions/workflows/checks.yml/badge.svg)](https://github.com/markoblogo/Pocket-OS-Cardputer-ABV/actions/workflows/checks.yml)
 [![Release](https://img.shields.io/github/v/release/markoblogo/Pocket-OS-Cardputer-ABV?include_prereleases&label=release)](https://github.com/markoblogo/Pocket-OS-Cardputer-ABV/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**A video and music player, book reader, short voice recorder and three keyboard games on one pocket computer.**
+**Read a book, hear it aloud, play music and video, or record a voice note.**
+Pocket OS runs on the Cardputer ADV’s ESP32-S3 with 8 MB of flash and no PSRAM.
+The optional **Pocket AI** build even answers in English and speaks its replies
+through the built-in speaker. All of this works offline.
 
-Built for the **M5Stack Cardputer ADV**, its 240x135 display and 8 MB flash,
-without PSRAM. Media stays on your SD; the Mac Companion prepares files and
-exports internal recordings. Everyday use works without an AI service.
+[Download 0.3.0-rc7](https://github.com/markoblogo/Pocket-OS-Cardputer-ABV/releases/tag/v0.3.0-rc7) ·
+[Installation](docs/INSTALL.md) · [Mac Companion](docs/COMPANION_DESKTOP.md) ·
+[Release notes](docs/RELEASE_0.3.0-rc7.md)
 
-[Download RC7](https://github.com/markoblogo/Pocket-OS-Cardputer-ABV/releases/tag/v0.3.0-rc7) ·
-[Install / upgrade](docs/INSTALL.md) · [Mac Companion](docs/COMPANION_DESKTOP.md) ·
-[Games controls](docs/GAMES.md)
+![Pocket OS running in the 3D Cardputer ADV emulator on Mac](docs/media/emulator-adv.png)
 
-## RC7 · Which version should I use?
+*Mac emulator showing the firmware display inside a 3D model of the ADV.*
 
-| Your setup | What to use |
+## Pocket AI speaks on the device
+
+Type `Hi` and press **Enter**. In a test on a physical ADV, the reply was
+*“Don't just say things like that!”* The device can read the reply aloud
+without a phone, Mac or cloud connection.
+
+- **[Pocket AI](docs/USTM_POC.md)** uses the 4-bit [USTM-1](https://github.com/Mingaycat/USTM-1)
+  character model for short, playful English replies. Each prompt starts fresh.
+  Input is limited to 32 ASCII characters. Stop audio, Journey and Transfer
+  before opening Pocket AI from the launcher.
+- **[Pocket Voice](main/speech/README.md)** turns text into speech locally using
+  a formant synthesizer with Flite and CMUdict pronunciation data. Replies
+  speak by default. **Tab** toggles speech and remembers your preference.
+- In **Reader** and **Notes**, press **V** to start or stop English speech.
+  Reader underlines the current word and advances the page as you listen.
+
+**Which build?** The public USB release includes English speech for books and
+notes. Pocket AI requires a separate build with `POCKET_USTM=ON`, included
+in the [Companion OTA1 build pair](docs/WIRELESS_ADV.md#build-boundaries).
+
+## Install or update
+
+**0.3.0-rc7 is a release candidate for Cardputer ADV only.** Check the flash
+layout and [back up internal Voice recordings](docs/INSTALL.md#preserve-existing-data-first)
+before updating. Keep a separate backup of your microSD.
+
+| Your ADV | Update path | Wi-Fi |
+| --- | --- | --- |
+| Factory layout, one 4 MiB app slot | Verify the release checksums and follow the [USB guide](docs/INSTALL.md). | DIRECT |
+| Already migrated to OTA1, two app slots | Test the matching emulator build, then follow the [Companion update guide](docs/WIRELESS_ADV.md#wi-fi-update). | HOME and DIRECT |
+
+> [!WARNING]
+> If your ADV already has HOME or OTA1, **do not flash the factory USB files**.
+> They replace the partition table. The release kit has no automatic OTA1 migration tool.
+
+## Mac Companion
+
+Download the [Companion source kit](https://github.com/markoblogo/Pocket-OS-Cardputer-ABV/releases/download/v0.3.0-rc7/ABVx-Companion-0.3.0-rc7-source.zip)
+and extract it. With Python 3 and Apple’s Command Line Tools installed,
+run this from the extracted `ABVx-Companion` folder or the repository root.
+
+```sh
+zsh tools/install_companion_app.zsh
+```
+
+Open **Applications → ABVx Companion**. The installer leaves existing apps
+in place. To upgrade, quit Companion and move the old app aside first.
+Keep the Python installation available. Building firmware also requires
+the full checkout and ESP-IDF 5.4.x.
+
+| Connection | What to use it for |
 | --- | --- |
-| Factory layout, one 4 MiB app | [USB installation](docs/INSTALL.md). Includes offline English speech in books and notes, plus temporary Transfer Wi-Fi. |
-| Already migrated to OTA1 | [Wi-Fi update](docs/WIRELESS_ADV.md). Includes one saved HOME network, pairing, DIRECT, and optional offline Pocket AI. **Do not flash the factory binaries.** |
-| Mac | [Companion](docs/COMPANION_DESKTOP.md) for libraries, reviewed TXT exchange, Voice backup and clock sync. The optional local emulator uses a separate runtime. |
+| **HOME** | Keep the Mac on your usual network. In **Transfer**, press **H** and join a 2.4 GHz network. Pair once to let Companion find the ADV again. |
+| **DIRECT** | In **Transfer**, press **Enter**. Join the network and enter the password shown on the ADV. The Mac may lose internet access while connected. |
+| **FAT32 microSD in a Mac reader** | Sync music, video and full book libraries. The SD card stays separate from the USB programming connection. |
 
-[RC7 release notes](docs/RELEASE_0.3.0-rc7.md) · [Hardware checks](docs/HARDWARE_ACCEPTANCE.md) · [Roadmap](docs/ROADMAP.md)
+Both Wi-Fi modes support selected books, TXT notes, Voice backup and clock sync.
+[Connection and pairing instructions](docs/COMPANION_DESKTOP.md#transfer-wi-fi-post-rc6)
 
-## Send a book without removing the card
+## Send a book over Wi-Fi
 
-Put an EPUB, FB2, HTML or TXT in `~/Downloads/Cardputer Local/Books Source`.
-Keep the microSD in the ADV and open **Transfer**. In Companion select
-**Wi-Fi → HOME or DIRECT → Books → Preview**. Pick titles and press **Sync selected**.
-**Title only** repairs an existing entry without sending the text again.
-Open **Read** after completion. **1** starts speed reading and **V** speaks English.
+1. Put an EPUB, FB2, HTML or TXT file in `~/Downloads/Cardputer Local/Books Source`.
+2. Leave the microSD in the ADV. Open **Transfer** and connect using HOME or DIRECT.
+3. In Companion, choose **Wi-Fi → HOME or DIRECT → Books → Preview**.
+   Select titles and click **Sync selected**. Wait for completion before pressing **Go**.
+4. Open **READ** on the ADV. Press **1** to enter speed reading, then **Enter**
+   to start or pause. **↑ / ↓** change the speed. The screen stays awake during playback.
 
+Companion compares converted text by content. **Title only** updates the title
+and author without sending a second copy. If the connection drops, preview
+again to reuse completed files. Wi-Fi leaves other books on the card.
 [Book sync and recovery](docs/COMPANION_DESKTOP.md#wireless-books)
 
-## Video on the ADV
+## Music, video and notes
 
-Put a clip in `~/Downloads/Cardputer Local/Video Source`. In Companion, choose
-**Video → ⇄ SD** (rc6 **Convert and sync videos**) with your FAT32 card in the Mac reader. Open **VIDEO**
-on the ADV. **Enter** plays or pauses, **Go** returns, **D** shows playback stats.
-Name a clip **BOOT.mp4** (up to 10 seconds) for a skippable startup video.
+- **Music** plays MP3s with shuffle and volume controls. Companion skips duplicate
+  tracks by content. Use **N / P** to page through large libraries in READ or
+  the stopped music list.
+- **[Video](docs/VIDEO.md)** plays local clips with sound. Install FFmpeg and
+  ffprobe, put clips in `~/Downloads/Cardputer Local/Video Source`, organize
+  folders with **Lists**, then choose **Video → ⇄ SD**. Companion converts
+  clips to 240 × 135 at 12 fps. A root-level `BOOT.mp4` of up to 10 seconds
+  becomes a skippable startup clip.
+- **Notes and Inbox** keep typed ideas and capture history on the device.
+  The launcher also includes timers, routines and a file browser.
+- **Voice** records short clips in internal flash. Companion verifies the size
+  and SHA-256 of each backup and keeps the original on the ADV.
+  [Local transcription](docs/VOICE_TO_TEXT.md) runs on the Mac.
+- **[TONFELD setup guide](docs/TONFELD.md)** covers using the ADV as a remote
+  for the Mac player over your local network.
 
-[Video setup and controls](docs/VIDEO.md) · [Device retest](docs/HARDWARE_ACCEPTANCE.md#buffered-video-pilot--2026-12-13)
+## Games
 
-## Earlier field check — 7 December 2026
-
-ADV installation and unchanged Voice/settings digests are verified. Two real
-PLAUD transcript exports passed manual Companion import, display, deduplication
-and export checks. **Summary was not requested.**
-[Evidence and limits](docs/FIELD_STATUS_2026-12-07.md).
-
-> **0.3.0-rc7 is a release candidate.** Software checks and hardware observations
-> are tracked separately. GPS development is paused: the tested CAP responds on
-> I2C but supplies no GNSS UART data. Music, Reader and Games do not require GPS.
-
-## On the device
-
-| App | What it does |
-| --- | --- |
-| Video | Local clips with sound, folder playlists and a skippable intro |
-| Music | MP3 playback, shuffle, volume, readable titles and library navigation |
-| Reader | TXT reading, speed reading and bookmarks; Companion converts EPUB/FB2/HTML. Shows indexed titles/authors, scrolls the selected long title and keeps the screen on during active speed reading |
-| Voice | Short internal recordings and size/SHA-256-verified Wi-Fi export |
-| Games | Portrait Tetris, draw-one Klondike with sequence moves, colour DOOM LITE |
-| Notes / Inbox | Keyboard capture, local history and recovery-aware persistence |
-| Time / Routines / Files | Timers, habits and access to SD content |
-| Transfer | Temporary Wi-Fi AP for internal Voice, clock sync and staged uploads |
-| TONFELD remote | Optional token-protected LAN controls; [TONFELD setup guide](docs/TONFELD.md) |
-| Journey | Experimental GNSS tracking; hardware work is paused |
-
-## Games that fit the screen
-
-Turn the device clockwise for **Tetris**: the complete 10x20 field uses 10-pixel
-cells. **Klondike** supports alternating-colour runs, stock recycling and scrolling
-through long columns. **DOOM LITE** is an original small raycaster with coloured
-walls, enemies, hit detection and an exit. It is an adaptation, not the original
-DOOM engine; it needs no WAD, extra firmware or SD assets.
+Turn the ADV clockwise for **Tetris**, play draw-one **Klondike**, or explore
+**DOOM LITE**, a small original raycaster that needs no WAD files.
+[Keyboard controls](docs/GAMES.md)
 
 <p>
 <img src="docs/media/games-tetris.png" height="240" alt="Portrait Tetris software render">
@@ -85,134 +122,46 @@ DOOM engine; it needs no WAD, extra firmware or SD assets.
 <img src="docs/media/games-doom-lite.png" width="320" alt="Colour DOOM LITE software render">
 </p>
 
-These are software-rendered fixtures from the game drawing code, with approximate
-host font metrics. They are **not device photographs**. Controls and hardware
-checks are in [Games](docs/GAMES.md).
+*Software renders from the game drawing code.*
 
-## Get started
+## Emulator and PLAUD Studio
 
-1. Read [backup and installation](docs/INSTALL.md). Upgrade without `erase_flash`.
-2. For the factory layout only, verify the release checksums and use the three USB binaries.
-   This build targets **ADV only**, not the original Cardputer.
-3. Prepare a **FAT32** SD using the local pipeline or Mac Companion.
-4. Follow the [smoke checklist](docs/SMOKE_TEST.md) before relying on a new build.
+The optional [Apple silicon emulator](docs/EMULATOR.md) runs ADV firmware in
+a patched QEMU. Click the labelled keys or use your Mac keyboard. The local
+[Virtual SD](docs/EMULATOR_MEDIA.md) profile uses the same media folders as
+Companion, with audio output handled by the Mac. QEMU and ROMs require separate
+setup. Test physical storage, radios, battery and speaker behaviour on hardware.
 
-For a source build, use **ESP-IDF 5.4.4**:
+[PLAUD Link](docs/PLAUD_LINK.md) captures notes and time markers on the ADV.
+Companion can import exported transcripts manually. PLAUD Studio simulates a
+Note Pro for demos. Direct recorder control and cloud sync remain unverified.
+
+<details>
+<summary>View the PLAUD Studio simulation</summary>
+
+![Simulated Note Pro beside the Cardputer emulator](docs/media/plaud-studio.png)
+
+</details>
+
+## Development and support
+
+Build from the repository root with ESP-IDF 5.4.x activated. CI uses 5.4.4.
 
 ```sh
-. "$HOME/esp/esp-idf-v5.4.4/export.sh"
 idf.py build
 sh tools/check_host.sh
 ```
 
-## Mac Companion
+[Hardware checks](docs/HARDWARE_ACCEPTANCE.md) · [Data safety](docs/DATA_SAFETY.md) ·
+[Smoke tests](docs/SMOKE_TEST.md) · [Roadmap](docs/ROADMAP.md) ·
+[Changelog](CHANGELOG.md) · [Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md)
 
-```sh
-zsh tools/install_companion_app.zsh
-```
+GNSS tracking remains experimental. Development is paused pending a working
+receiver setup. When reporting an issue, include the board revision, firmware
+build and steps to reproduce it. Keep credentials and personal files private.
 
-Open **Applications > ABVx Companion**. Choose a task after connecting the relevant
-transport. The native window uses a compact, high-contrast terminal interface.
-It requires Python 3 and Apple's command-line tools (`xcrun`/`swiftc`) for the
-local app build; firmware builds also require ESP-IDF and the
-checkout. The app is locally signed, not Apple-notarized. Existing installations
-are preserved; the installer accepts a different destination.
-
-| Connection | Purpose |
-| --- | --- |
-| USB | Firmware programming; the SD does not appear as a USB drive |
-| SD card reader | Video, music, books and external note backup |
-| Transfer Wi-Fi | Selected books, Voice backup and clock, plus [reviewed TXT transfers](docs/COMPANION_DESKTOP.md#transfer-wi-fi-post-rc6) in RC7 Companion |
-
-Open Transfer on Cardputer and join the Wi-Fi network using the displayed
-password. Bluetooth file transfer is not implemented. [Companion instructions](docs/COMPANION_DESKTOP.md).
-
-## A live Cardputer on your Mac
-
-The optional [Pocket AI experiment](docs/USTM_POC.md) runs USTM-1 locally
-for short English conversations. It requires a separate build.
-
-The [private ADV preview](docs/WIRELESS_ADV.md) includes HOME and DIRECT,
-local discovery, optional remembered pairing, Wi-Fi firmware updates
-and offline English speech. Test the matching emulator
-image in **Device → Firmware** first. After migration, use the OTA1 workflow.
-The legacy USB flash instructions use a different partition layout.
-
-The optional **3D emulator** runs the actual ADV firmware in a locally patched
-QEMU. Its display receives the firmware's SPI pixels; clickable keys feed the
-TCA8418 keyboard model. The official M5Stack enclosure, labelled keys and Go/Reset
-form one controllable device, with whole-device video capture for Framewright.
-
-[Emulator setup and controls](docs/EMULATOR.md) ·
-[Framewright capture contract](docs/FRAMEWRIGHT.md)
-
-![Cardputer ADV running real firmware in the experimental Mac emulator](docs/media/emulator-adv.png)
-
-Emulated firmware display and reconstructed ADV presentation; not a device photograph.
-
-This is an experimental Mac arm64 tool, not a substitute for hardware acceptance.
-SD, Wi-Fi/GNSS, accurate battery behaviour and firmware audio are not qualified.
-The Mac audio-output indicator and headphone-cable visual do not create an audio
-stream. QEMU/ROM and model weights are not bundled in the source kit.
-
-### Video preparation
-
-[VIDEO](docs/VIDEO.md) adds an optional startup clip and a local video player.
-Install FFmpeg and ffprobe on the Mac. Companion converts clips to 240 × 135
-at 12 fps with 24 kHz mono sound. **Lists** (rc6 **Manage playlists on this Mac**) moves
-source files between folders. Changes reach the card on the next video sync.
-Existing PAV1 clips still work without conversion.
-
-### Large libraries
-
-Use **N / P** for next / previous groups of 256 in READ and the stopped music
-list. Companion verifies file contents and skips unchanged payloads. A book
-with unchanged text keeps its bookmark across filename changes once indexed
-and opened with rc5. Back up the SD before migration.
-
-### PLAUD Link
-
-Companion includes an optional black Note Pro functional simulator,
-standalone/joint 3D scenes, local Companion sessions and screencast capture.
-The PLAUD Launcher mode captures notes/time markers for import into Companion.
-Two real transcript exports were imported manually. Direct control and cloud sync remain unverified. [Preparation and limits](docs/PLAUD_LINK.md).
-
-![PLAUD Studio with the Cardputer PLAUD mode](docs/media/plaud-studio.png)
-
-QEMU firmware display beside a functional Note Pro simulation. This is a rendered
-demo, not a physical-device photograph or a confirmed cloud connection.
-
-## Your files
-
-- MP3 duplicates are identified by content; titles have readable ASCII fallbacks.
-- Payloads are verified before publishing the new index; previous payloads remain
-  hidden for recovery. Sync does not automatically prune that recovery folder.
-- Invalid music sources stop a normal sync before replacing a good library.
-- Voice export checks size and SHA-256 and retains device originals.
-- A mount failure does not automatically format non-empty Voice storage.
-
-Keep backups: SD electrical faults, card removal and power loss still need
-physical testing. [Data safety](docs/DATA_SAFETY.md).
-
-## Optional AI
-
-Local transcription and experimental intent routing run on the Mac. Model
-weights are installed separately. There is no autonomous on-device LLM in this
-release. [Voice to text](docs/VOICE_TO_TEXT.md).
-
-## Project and contributions
-
-[Status](docs/PROJECT_STATUS.md) · [Roadmap](docs/ROADMAP.md) ·
-[Release audit](docs/AUDIT_2026-12-04.md) · [Hardware evidence](docs/HARDWARE_ACCEPTANCE.md) ·
-[Changelog](CHANGELOG.md) · [Module boundaries](docs/FIRMWARE_MODULES.md) ·
-[Contributing](CONTRIBUTING.md) · [Documentation index](docs/README.md)
-
-If you use Pocket OS, a star helps other Cardputer owners find it. Reports with
-board revision, version and reproduction steps help more than a vague failure.
-Do not publish private recordings, books, location tracks or Transfer passwords.
-
-Project-owned code uses the **MIT License**. Vendored components retain their own
-licenses; see [third-party notices](docs/THIRD_PARTY_NOTICES.md).
+Pocket OS code uses the **MIT License**. See [third-party notices](docs/THIRD_PARTY_NOTICES.md)
+for bundled components.
 
 <!-- ABVX:ECOSYSTEM:BEGIN -->
 ## ABVX ecosystem
@@ -223,10 +172,3 @@ licenses; see [third-party notices](docs/THIRD_PARTY_NOTICES.md).
 
 _This block is generated from the reviewed ABVX ecosystem registry._
 <!-- ABVX:ECOSYSTEM:END -->
-
-### Desktop review media (source development)
-
-Companion and Studio controls are English. The optional [local media adapter](docs/EMULATOR_MEDIA.md)
-uses the same Music, Books and Video source folders as physical sync.
-In the private RC7 Mac media profile, stop the emulator, select **Virtual SD** and reopen **Emulator**. The guest runs Reader and both players.
-The Mac handles audio output. Physical SD/I2S, GNSS and RF checks remain separate.
