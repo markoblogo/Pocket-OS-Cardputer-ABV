@@ -4214,6 +4214,8 @@ void openLauncherApp(int index)
         blockInput(250);
     }
     else if (index == FLASHLIGHT_INDEX) {
+        // An EOF or decoder error must not bypass the light's brightness restore.
+        if (playing || music_autostart_pending) stopPlayback();
         brightness_before_light = M5.Display.getBrightness();
         flashlight.select(Flashlight::Mode::White, M5.millis());
         screen = Screen::Flashlight;

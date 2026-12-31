@@ -7,6 +7,7 @@ image over HOME (pair `71b70220`, SHA-256 prefix `3217f1eb0f06`). Originals
 remained on the device. The owner confirmed installation, launcher F, blinking
 white (2), blinking red (3), steady white (1) and Go back to the launcher.
 
+The published source adds a background playback stop on Flashlight entry after this test.
 Brightness restoration, sleep timing, DIRECT and factory USB remain unverified
 on this build. The three-track run below used the preceding development build.
 

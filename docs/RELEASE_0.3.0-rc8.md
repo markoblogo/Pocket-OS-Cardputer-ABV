@@ -19,7 +19,7 @@ Verify downloads against SHA256SUMS.txt.
 
 1. Put MP3s in `~/Downloads/Cardputer Local/Music Source`.
 2. Open Transfer on ADV. Choose HOME or DIRECT, then Wi-Fi → Music in Companion.
-3. Select up to 48 tracks, each at most 32 MiB. Preview, review the plan and Sync.
+3. Select up to 48 tracks, each from 8 KiB to 32 MiB. Preview, review the plan and Sync.
 4. Wait for completion, exit Transfer and open Music.
 
 Companion compares SHA-256 content hashes, repairs missing catalog titles
@@ -29,7 +29,7 @@ beginning. Use a card reader for bulk libraries and video.
 
 ## Flashlight
 
-Press F in Launcher. Use 1 for steady white, 2 for blinking white or 3 for
+Press **F** in Launcher for maximum brightness. Opening the light stops background music. Use 1 for steady white, 2 for blinking white or 3 for
 blinking red. Arrows cycle modes. Blinking alternates 500 ms on and 500 ms off.
 Go, F or Enter closes the light. Each launch starts in steady white.
 
@@ -43,7 +43,8 @@ Go, F or Enter closes the light. Each launch starts in steady white.
   passed an isolated Mac installation and local signature check.
 - Emulator preview and capture now display red and blue correctly. Emulator
   checks covered full-screen colors, blink timing phases and exit while dark.
-- The owner confirmed HOME installation of RC8, all three light modes and Go.
+- The owner confirmed HOME installation, all three light modes and Go on an
+  RC8 build before the background playback fix. That fix still needs a device test.
   Three stereo MP3s played without a reset on the preceding development build.
   That run recorded a low memory watermark of 4,888 bytes. Repeat sustained
   transfers before claiming endurance. See docs/HARDWARE_ACCEPTANCE.md.

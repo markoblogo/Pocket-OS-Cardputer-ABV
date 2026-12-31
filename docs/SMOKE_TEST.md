@@ -15,6 +15,9 @@ test procedure rather than serving as a second evidence ledger.
 
 ## Flashlight (RC8)
 
+With background music still running after Journey, press F from Launcher.
+Check that playback stops and the light stays active past the previous track end.
+
 1. From Launcher press **F**. Check full white at maximum backlight with no overlay.
 2. Wait past the configured display timeout. Confirm the light remains steady.
 3. Press **2** for blinking white and **3** for blinking red. Check 500 ms

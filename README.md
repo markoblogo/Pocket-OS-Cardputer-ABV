@@ -87,8 +87,8 @@ Both modes support selected MP3s and books, TXT notes, Voice backup and clock sy
 1. Update both Companion and the ADV to RC8. Put MP3s in
    `~/Downloads/Cardputer Local/Music Source`.
 2. Leave the microSD in the ADV. Open **Transfer** and connect via HOME or DIRECT.
-3. In Companion, open **Wi-Fi → Music**. Select up to 48 tracks, each up to
-   32 MiB, then click **Preview**. Review additions and **Title only** repairs.
+3. In Companion, open **Wi-Fi → Music**. Select up to 48 tracks, each from
+   8 KiB to 32 MiB, then click **Preview**. Review additions and **Title only** repairs.
 4. Click **Sync selected**. Wait for completion, press **Go** and open **Music**.
 
 Companion compares file contents, skips duplicates and leaves unrelated tracks
@@ -116,7 +116,7 @@ again to reuse completed files. Wi-Fi leaves other books on the card.
 
 ## Flashlight
 
-Press **F** in Launcher for maximum brightness. **1** gives steady white, **2** blinks white and
+Press **F** in Launcher for maximum brightness. Opening the light stops background music. **1** gives steady white, **2** blinks white and
 **3** blinks red. **Left / Right** cycle modes. Both blink once per second.
 **Go**, **Enter** or **F** restores the previous brightness and sleep timer.
 The next launch always starts on steady white.

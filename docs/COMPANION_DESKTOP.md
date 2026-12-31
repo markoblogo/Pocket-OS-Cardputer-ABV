@@ -81,8 +81,8 @@ RC7 alone cannot accept these transfers.
 
 1. Copy MP3s into `~/Downloads/Cardputer Local/Music Source` on the Mac.
    Leave the microSD in the ADV. Open Transfer and connect via HOME or DIRECT.
-2. Choose **Wi-Fi → Music**. Search and check up to 48 tracks, at most
-   32 MiB each. **Preview** reads only the selected source audio and asks
+2. Choose **Wi-Fi → Music**. Search and check up to 48 tracks, each from
+   8 KiB to 32 MiB. **Preview** reads only the selected source audio and asks
    the device for fingerprints of same-size candidates.
 3. Review additions and **Title only** changes. Uncheck unwanted rows,
    choose **Sync selected** and keep Transfer open until the job finishes.

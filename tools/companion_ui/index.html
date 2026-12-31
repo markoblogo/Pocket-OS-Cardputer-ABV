@@ -875,7 +875,7 @@ setInterval(refresh, 2200);
         line.append(box,document.createTextNode(track.title+' · '+fmt(track.size)));
         tracks.append(line);
       }
-      hint.textContent=data.tracks.length?'Select up to 48 tracks · 32 MiB each':'No MP3s in Music Source';
+      hint.textContent=data.tracks.length?'Up to 48 tracks · 8 KiB–32 MiB each':'No MP3s in Music Source';
     }catch(e){if(id===loadId)hint.textContent=e.message}
   }
   section.onchange=()=>{

@@ -157,6 +157,7 @@ def send(link, name, data, report, base=None, *, section='books', track=None):
 
 
 MUSIC_INDEX = 'INDEX.TXT'
+MIN_TRACK = 8192  # Firmware scanMusic ignores smaller files.
 MAX_TRACK = 32 * 1024 * 1024
 
 
@@ -184,7 +185,7 @@ def preview_music(link, root, ids):
     for key in sorted(ids, key=lambda k: files[k].name):
         path = files[key]
         length = path.stat().st_size
-        if not 0 < length <= MAX_TRACK or not core.has_mp3_sync(path):
+        if not MIN_TRACK <= length <= MAX_TRACK or not core.has_mp3_sync(path):
             skipped.append(path.name)
             continue
         digest = core.file_sha256(path).hex()

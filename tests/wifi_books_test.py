@@ -177,6 +177,14 @@ with tempfile.TemporaryDirectory() as work:
         reject(music_preview)
         d.enabled=1
         reject(lambda:app.STATE.preview_wifi(dict(cfg,section='music',tracks=['../A.mp3'])))
+        for size in (8191, 8192):
+            short = music/'Short.mp3'
+            short.write_bytes(a[:size])
+            sid = next(t['id'] for t in books.music_list(root) if t['id'] not in ids)
+            check = app.STATE.preview_wifi(dict(cfg,section='music',tracks=[sid]))
+            assert check['skipped'] == (['Short.mp3'] if size < 8192 else [])
+            assert len(check['music']) == int(size == 8192)
+            short.unlink()
         index='/music/INDEX.TXT'
         old=b'M0001.MP3|Old title\nKEEP.MP3|Keep\n'
         d.files.update({index:old,'/music/M0001.MP3':a,'/music/KEEP.MP3':b'keep'})
