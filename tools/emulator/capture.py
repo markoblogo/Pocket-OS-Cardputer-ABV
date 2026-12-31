@@ -12,7 +12,7 @@ import subprocess
 import time
 from urllib.request import Request, urlopen
 
-from bridge import key_events
+from bridge import adv_panel_ppm, key_events
 
 
 def main():
@@ -48,7 +48,7 @@ def main():
         data = (directory / "frame.ppm").read_bytes()
         if not data.startswith(header) or len(data) != len(header) + 240 * 135 * 3:
             raise RuntimeError("No complete emulated frame")
-        return data[len(header):]
+        return adv_panel_ppm(data)[len(header):]
 
     frame()  # Readiness before opening an encoder/output.
     args.output.parent.mkdir(parents=True, exist_ok=True)

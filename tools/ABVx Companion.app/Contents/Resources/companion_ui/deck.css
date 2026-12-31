@@ -143,3 +143,8 @@ body[data-studio] .toolbar{padding:5px 0}
 #wifiRows label.wifiBook{grid-column:1/-1;overflow-wrap:anywhere;line-height:1.35;padding:5px 0;border-bottom:1px solid #444}
 #wifiRows label.wifiBook input{flex:none}
 #wifiRows:has(.wifiBook){max-height:40vh;overflow:auto;grid-template-columns:minmax(0,1fr)}
+#musicPick summary{cursor:pointer;padding:5px 0;color:var(--light)}
+#trackFilter{width:100%;margin:4px 0}
+#trackList{max-height:30vh;overflow:auto}
+#trackList label:not([hidden]){display:flex;align-items:center;gap:6px;min-height:26px;overflow-wrap:anywhere;border-bottom:1px solid #444}
+#trackList input{flex:none}

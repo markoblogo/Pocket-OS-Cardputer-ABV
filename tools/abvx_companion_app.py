@@ -193,12 +193,16 @@ class AppState:
             try:
                 if self.snapshot()["state"] == "RUNNING":
                     raise RuntimeError("Wait for the current job")
-                books = payload.pop('section', 'sync') == 'books'
+                section = payload.pop('section', 'sync')
+                if section not in ('sync','books','music'):
+                    raise ValueError('Unknown Wi-Fi section')
+                tracks = payload.pop('tracks', None) if section == 'music' else None
                 save = payload.get('mode') == 'remember'
                 link = wifi_sync.connection({**payload, 'mode':'home'} if save else payload)
-                if books:
+                if section != 'sync':
                     with wifi_books.batch(link):
-                        plan = wifi_books.preview(link, core.local_root())
+                        plan = (wifi_books.preview_music(link, core.local_root(), tracks)
+                                if section == 'music' else wifi_books.preview(link, core.local_root()))
                 else:
                     plan, _, _ = wifi_sync.inspect(link, core.local_root(), BACKUP_ROOT)
                 pairing_unavailable = False
@@ -236,13 +240,13 @@ class AppState:
                     or payload.get("confirm") is not True):
                 raise RuntimeError("Preview ADV and confirm first")
             _, _, link, plan = preview
-            if 'books' in plan:
+            if 'books' in plan or 'music' in plan:
                 actions = payload.get('actions')
-                allowed = {item['id'] for item in plan['books']}
+                allowed = {item['id'] for item in plan.get('music', plan.get('books'))}
                 if (ota or set(payload) != {'id', 'confirm', 'actions'} or not isinstance(actions, list)
                         or not actions or any(not isinstance(a,str) or a not in allowed for a in actions)
                         or len(actions) != len(set(actions))):
-                    raise RuntimeError("Select books from the preview")
+                    raise RuntimeError("Select items from the preview")
                 self.start("WI-FI", partial(wifi_books.apply, link, core.local_root(), plan, actions))
             elif ota:
                 if set(payload) != {"id", "confirm", "version", "sha256"} or PLAUD.busy():
@@ -603,6 +607,10 @@ class Handler(BaseHTTPRequestHandler):
                 if self._read_json() != {}:
                     raise RuntimeError("Use Preview for HOME")
                 self._json(200, {"ok": True, "link": wifi_sync.Transfer().probe()})
+            elif route.path == "/api/wifi/music":
+                if self._read_json() != {}:
+                    raise RuntimeError("Use the configured Music Source")
+                self._json(200, {"ok": True, "tracks": wifi_books.music_list(core.local_root())})
             elif route.path == "/api/wifi/preview":
                 plan = STATE.preview_wifi(validate_payload_json(self._read_json()))
                 self._json(200, {"ok": True, "plan": plan})

@@ -1,5 +1,6 @@
 #include "video_player.h"
 #include "video_clock.h"
+#include "video_sd.h"
 #include <M5Unified.hpp>
 #include <fstream>
 #include <string>
@@ -18,6 +19,12 @@ int main(int argc,char** argv) {
     }
     out.close();
     sdmmc_card_t card;
+    video::VideoBus upload;
+    for (int limit : {10000,5000,400}) {
+        maxStable=limit;
+        assert(upload.begin(&card,5000) && rate==(limit<5000?400:5000));
+        assert(upload.restore() && rate==400);
+    }
     video::clips={{file,"Test"}};
     auto& sp=M5.Speaker;
     for (int limit : {10000,5000,400}) {

@@ -1,4 +1,4 @@
-# Data safety contract (0.3.0-rc7)
+# Data safety contract (0.3.0-rc8)
 
 **Migrated ADV devices** — follow [OTA1](WIRELESS_ADV.md). Generic USB
 flash commands can overwrite the dual-slot layout. Retain the private full
@@ -118,3 +118,12 @@ ABVXIDX.TXN and ABVXIDX.BAK are reserved. With a pending marker, Reader
 scan or storage inspection restores the previous index if the new one is
 absent, or finishes cleanup if the published index is present. This cannot
 repair physical FAT corruption. BOOKS.BAK belongs to SD mirror recovery.
+
+### Wi-Fi Music in RC8
+
+The same verified replacement protocol also accepts the exact target
+`/music/INDEX.TXT`. The two directories have independent journals. Recovery
+runs on storage inspection and Music catalog load. `INDEX.BAK` belongs to the
+card-reader mirror. Matching uses the full file digest, so changing ID3 tags
+can produce a separate track. Wi-Fi adds missing files and updates selected
+titles only. A later full mirror can retire tracks missing from Music Source.

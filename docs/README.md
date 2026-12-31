@@ -2,7 +2,8 @@
 
 | Document | Status | Use |
 | --- | --- | --- |
-| [RC7](RELEASE_0.3.0-rc7.md) | Local candidate | Profiles, checksums and known limits |
+| [RC8](RELEASE_0.3.0-rc8.md) | Current pre-release | Wireless music, flashlight and memory checks |
+| [RC7](RELEASE_0.3.0-rc7.md) | Previous release | Profiles, checksums and known limits |
 | [Wireless ADV](WIRELESS_ADV.md) | OTA1 | Pairing, updates and rollback |
 | [Pocket AI](USTM_POC.md) | Optional | Local English replies and voice |
 | [Companion](COMPANION_DESKTOP.md) | Mac | Installation, libraries, sync and emulator |

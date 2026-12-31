@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+## 0.3.0-rc8 · pre-release
+
+- Release idle Wi-Fi driver memory on exit and drop stopped player buffers
+  before Transfer. Adapt MP3 buffering to available memory and distinguish
+  low memory from invalid audio.
+
+- Select MP3s in Companion over HOME or DIRECT. Compare content, repair
+  missing titles and keep existing tracks. Verify staged files before publication.
+- Correct red and blue in the ADV emulator preview and capture tool.
+- Reduce OTA image size, reuse upload memory and DIRECT connections, and log
+  Music transfer speed, verification time and device memory.
+
+- Press **F** in Launcher or open **FLASHLIGHT** for a full white screen
+  at maximum brightness. **1 / 2 / 3** select steady white, blinking white
+  or blinking red. **Left / Right** cycle modes. Press **F**, **Enter**
+  or **Go** to restore the previous brightness and normal sleep timer.
+
 ## 0.3.0-rc7 - 2026-12-31
 
 - Review selected books over Wi-Fi, match converted text by SHA-256 and

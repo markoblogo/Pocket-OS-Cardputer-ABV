@@ -28,21 +28,25 @@ class Device(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
-        assert self.headers['X-Pocket-Pin']=='12345678'
+        if isinstance(self.connection,ssl.SSLSocket):
+            assert self.headers['X-Pocket-Pin']=='12345678'
+        else:
+            assert not self.headers.get('X-Pocket-Pin')
+            self.server.clients.add(self.client_address)
         route = urlsplit(self.path)
         q = dict(parse_qsl(route.query))
         path = q.get('path','')
         data = self.rfile.read(int(self.headers.get('Content-Length',0)))
         d = self.server
         if route.path=='/api/status':
-            body=f'OK STATUS\nhttp=ON\nbooks={d.enabled}\nsha256=1\nupload=IDLE\ndevice_id=123456abcdef\nfree={d.free}\n'
+            body=f'OK STATUS\nap=ON\nhttp=ON\nmusic={d.enabled}\nbooks={d.enabled}\nsha256=1\nupload=IDLE\ndevice_id=123456abcdef\nfree={d.free}\n'
         elif route.path=='/api/list':
-            body='OK LIST /books\n'+''.join(f'F {len(v)} {k[7:]}\n' for k,v in d.files.items())+'END\n'
+            body=f'OK LIST {path}\n'+''.join(f'F {len(v)} {k[7:]}\n' for k,v in d.files.items() if k.startswith(path+"/"))+'END\n'
         elif route.path=='/api/download':
             body=ws.sha(d.files[path]) if 'digest' in q else d.files[path]
         elif route.path=='/api/upload-begin':
             if path in d.files:
-                assert path=='/books/BOOKS.IDX' and q['base']==ws.sha(d.files[path])
+                assert path in ('/books/BOOKS.IDX','/music/INDEX.TXT') and q['base']==ws.sha(d.files[path])
             d.staged=b''
             d.started.append(path)
             body='OK BEGIN\nstored='+path+'\n'
@@ -52,7 +56,7 @@ class Device(BaseHTTPRequestHandler):
             body=f'OK CHUNK\ndone={len(d.staged)}\n'
         elif route.path=='/api/upload-verified':
             assert ws.sha(d.staged)==q['sha256'] and len(d.staged)==int(q['size'])
-            if d.interrupt and path.endswith('.IDX'):
+            if d.interrupt and path.endswith(('.IDX','INDEX.TXT')):
                 self.send_error(500)
                 return
             d.files[path]=d.staged
@@ -157,5 +161,81 @@ with tempfile.TemporaryDirectory() as work:
         assert d.started.count('/books/B0001.TXT')==1 and not preview()['books']
         d.enabled=0
         reject(preview)
+        music=ws.core.default_music_source(root)
+        music.mkdir()
+        # Synthetic frame markers, no personal tracks.
+        a,b=(bytes([255,251])+bytes([v])*12001 for v in (1,2))
+        (music/'A.mp3').write_bytes(a)
+        (music/'Copy.MP3').write_bytes(a)
+        (music/'Песня.mp3').write_bytes(b)
+        (music/'Invalid.mp3').write_bytes(b'invalid')
+        (music/'Link.mp3').symlink_to(music/'A.mp3')
+        ids=[t['id'] for t in books.music_list(root)]
+        assert len(ids)==4
+        def music_preview():
+            return app.STATE.preview_wifi(dict(cfg,section='music',tracks=ids))
+        reject(music_preview)
+        d.enabled=1
+        reject(lambda:app.STATE.preview_wifi(dict(cfg,section='music',tracks=['../A.mp3'])))
+        for size in (8191, 8192):
+            short = music/'Short.mp3'
+            short.write_bytes(a[:size])
+            sid = next(t['id'] for t in books.music_list(root) if t['id'] not in ids)
+            check = app.STATE.preview_wifi(dict(cfg,section='music',tracks=[sid]))
+            assert check['skipped'] == (['Short.mp3'] if size < 8192 else [])
+            assert len(check['music']) == int(size == 8192)
+            short.unlink()
+        index='/music/INDEX.TXT'
+        old=b'M0001.MP3|Old title\nKEEP.MP3|Keep\n'
+        d.files.update({index:old,'/music/M0001.MP3':a,'/music/KEEP.MP3':b'keep'})
+        d.started.clear()
+        plan=music_preview()
+        one,two=plan['music']
+        assert one['size']==0 and two['size']==len(b) and plan['duplicates']==1
+        assert plan['skipped']==['Invalid.mp3'] and not d.started
+        reject(lambda:apply(plan,['fake']))
+        apply(plan,[one['id']])
+        wait('DONE')
+        assert d.started==[index] and b'M0001.MP3|A\n' in d.files[index]
+        saved=d.files[index]
+        plan=music_preview()
+        (music/'Песня.mp3').write_bytes(a)
+        apply(plan,[two['id']])
+        wait('FAILED')
+        assert d.started==[index]
+        (music/'Песня.mp3').write_bytes(b)
+        plan=music_preview()
+        d.free=1
+        apply(plan,[two['id']])
+        wait('FAILED')
+        assert d.started==[index]
+        d.free=8000000
+        d.interrupt=True
+        plan=music_preview()
+        apply(plan,[two['id']])
+        wait('FAILED')
+        assert d.files[index]==saved and d.files['/music/M0002.MP3']==b
+        d.interrupt=False
+        plan=music_preview()
+        assert plan['music'][0]['size']==0
+        apply(plan,[two['id']])
+        wait('DONE')
+        assert d.started.count('/music/M0002.MP3')==1 and not music_preview()['music']
+        assert two['line'].isascii() and two['line'].encode() in d.files[index] and b'KEEP.MP3|Keep' in d.files[index]
+        print('Music over HOME: selection, same-size collision, dedup, stale plan, low space, recovery PASS')
         d.shutdown()
-print('Books over HOME: reviewed selection, TLS reuse, duplicates, interruption and recovery PASS')
+    print('Books over HOME: reviewed selection, TLS reuse, duplicates, interruption and recovery PASS')
+
+    with ThreadingHTTPServer(('127.0.0.1',0), Device) as d:
+        d.enabled, d.free, d.interrupt = 1, 8000000, False
+        d.files, d.started, d.clients = {}, [], set()
+        threading.Thread(target=d.serve_forever,daemon=True).start()
+        link=ws.Transfer('http://127.0.0.1:'+str(d.server_port))
+        with books.batch(link):
+            plan=books.preview_music(link,root,ids)
+        assert not d.files and len(d.clients)==1
+        books.apply(link,root,plan,[plan['music'][0]['id']],lambda _:None)
+        assert len(d.clients)==2 and d.files['/music/M0001.MP3']==a
+        assert d.files['/music/INDEX.TXT']==b'M0001.MP3|A\n'
+        d.shutdown()
+print('Music over DIRECT loopback: empty card, one socket per batch PASS')

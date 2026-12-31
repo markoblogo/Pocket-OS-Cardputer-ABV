@@ -62,6 +62,16 @@ def audio_route_from_profiler(data):
     return report
 
 
+def adv_panel_ppm(data):
+    """Match the ADV's BGR panel wiring after the host's ST7789 MADCTL step."""
+    header = b"P6\n240 135\n255\n"
+    if not data.startswith(header) or len(data) != len(header) + 240 * 135 * 3:
+        raise ValueError("Incomplete emulator frame")
+    pixels = bytearray(data[len(header):])
+    pixels[0::3], pixels[2::3] = pixels[2::3], pixels[0::3]
+    return header + pixels
+
+
 def png_from_ppm(data):
     header = b"P6\n240 135\n255\n"
     if not data.startswith(header) or len(data) != len(header) + 240 * 135 * 3:
@@ -189,7 +199,7 @@ def main():
                         state["host_audio"] = dict(audio_state)
                     self.reply(200, json.dumps(state).encode())
                 elif self.path == "/frame.png":
-                    self.reply(200, png_from_ppm((directory / "frame.ppm").read_bytes()), "image/png")
+                    self.reply(200, png_from_ppm(adv_panel_ppm((directory / "frame.ppm").read_bytes())), "image/png")
                 else:
                     self.reply(404, b'{"error":"Not found"}')
             except (OSError, ValueError):

@@ -50,7 +50,10 @@
 #include <sdmmc_cmd.h>
 #include <minimp3.h>
 
-#include "assets/abvx_splash.h"
+#include "splash_runs.h"
+#include "video_sd.h"
+#include "music_memory.h"
+#include "flashlight.h"
 #include "games_app.h"
 #include "plaud_app.h"
 #ifdef POCKET_USTM
@@ -73,6 +76,7 @@ constexpr const char* MOUNT_POINT = "/sdcard";
 constexpr const char* MUSIC_DIR = "/sdcard/music";
 constexpr const char* MUSIC_INDEX_FILE = "/sdcard/music/INDEX.TXT";
 constexpr const char* BOOKS_DIR = "/sdcard/books";
+constexpr const char* MUSIC_PREVIOUS = "/sdcard/music/ABVXIDX.BAK";
 constexpr const char* BOOKS_PREVIOUS = "/sdcard/books/ABVXIDX.BAK";
 constexpr const char* BOOKS_INDEX_FILE = "/sdcard/books/BOOKS.IDX";
 constexpr const char* NOTES_DIR = "/sdcard/notes";
@@ -101,8 +105,8 @@ constexpr int SCREEN_H = 135;
 // Keep the two queued PCM buffers small enough for a large music library.
 // 59 long filenames plus two 900 ms buffers pushed the no-PSRAM Cardputer
 // over its practical heap limit while preparing the second audio chunk.
-constexpr int INPUT_BUF_SIZE = 16 * 1024;
-constexpr int CHUNK_MS = 400;
+music_memory::Profile playback_profile = music_memory::normal;
+static_assert(MINIMP3_MAX_SAMPLES_PER_FRAME == 2304 && sizeof(mp3d_sample_t) == 2);
 constexpr int AUDIO_OUTPUT_RATE = 16000;
 constexpr bool AUDIO_SAFE_MONO = true;
 constexpr int AUDIO_SAFE_SHIFT = 2;
@@ -138,6 +142,7 @@ httpd_handle_t connection_httpd = nullptr;
 esp_netif_t* connection_ap_netif = nullptr;
 
 bool connection_stack_ready = false;
+bool connection_driver_ready = false;
 bool connection_wifi_on = false;
 bool connection_http_on = false;
 volatile bool connection_dirty = false;
@@ -174,9 +179,9 @@ bool settings_cast_editing = false;
 bool settings_cast_edit_host = false;
 std::string settings_cast_edit_buffer;
 
-enum class ConnectionUploadOp { None, Begin, Chunk, Finish, Abort, Inspect };
+enum class ConnectionUploadOp { None, Begin, Chunk, Finish, Abort, Inspect, MusicDigest };
 std::string connection_pending_digest;
-std::string pending_book_base, upload_book_base;
+std::string pending_catalog_base, upload_catalog_base;
 uint64_t connection_free_bytes = 0;
 bool connection_sd_available = false;
 SemaphoreHandle_t connection_upload_mutex = nullptr;
@@ -188,7 +193,8 @@ std::string connection_pending_api_path;
 std::string connection_pending_full_path;
 std::string connection_pending_original_name;
 std::string connection_pending_error;
-std::vector<uint8_t> connection_pending_chunk;
+uint8_t* connection_pending_chunk = nullptr;
+size_t chunk_bytes = 0;
 size_t connection_pending_total = 0;
 size_t connection_pending_offset = 0;
 FILE* connection_upload_file = nullptr;
@@ -201,11 +207,12 @@ uint32_t connection_upload_last_activity_ms = 0;
 
 LGFX_Sprite canvas(&M5.Display);
 
-enum class Screen { Launcher, Dashboard, MusicList, MusicInfo, MusicPlaying, ReaderList, ReaderView, ReaderSpeed, NotesList, NotesView, NotesEdit, NotesDeleteConfirm, RecorderList, RecorderRecording, RecorderPlaying, RecorderDeleteConfirm, TimeApp, FilesList, FilesInfo, FilesDeleteConfirm, Randomizer, HabitsList, HabitsStats, HabitsManage, HabitsEdit, HabitsDisableConfirm, Settings, Connections, InboxList, InboxDetail, GnssLab, Running, Plaud, Games, Message, VideoList, VideoPlaying, BootVideo, PocketAI };
+enum class Screen { Launcher, Dashboard, MusicList, MusicInfo, MusicPlaying, ReaderList, ReaderView, ReaderSpeed, NotesList, NotesView, NotesEdit, NotesDeleteConfirm, RecorderList, RecorderRecording, RecorderPlaying, RecorderDeleteConfirm, TimeApp, FilesList, FilesInfo, FilesDeleteConfirm, Randomizer, HabitsList, HabitsStats, HabitsManage, HabitsEdit, HabitsDisableConfirm, Settings, Connections, InboxList, InboxDetail, GnssLab, Running, Plaud, Games, Message, VideoList, VideoPlaying, BootVideo, PocketAI, Flashlight };
+constexpr int FLASHLIGHT_INDEX = 15;
 #ifdef POCKET_USTM
-constexpr int LAUNCHER_APP_COUNT = 16;
+constexpr int LAUNCHER_APP_COUNT = FLASHLIGHT_INDEX + 2;
 #else
-constexpr int LAUNCHER_APP_COUNT = 15;
+constexpr int LAUNCHER_APP_COUNT = FLASHLIGHT_INDEX + 1;
 #endif
 enum class Key { None, Up, Down, Left, Right, Ok, Back, Home, One, Two, Backspace };
 enum class VolumeMode { Mute = 0, Mid = 1, Loud = 2 };
@@ -349,6 +356,8 @@ int shuffle_position = -1;
 VolumeMode volume_mode = VolumeMode::Mid;
 uint32_t last_input_ms = 0;
 bool display_off = false;
+Flashlight flashlight;
+uint8_t brightness_before_light = 0;
 bool display_dim = false;
 bool dirty = true;
 int battery_last_level = -1;
@@ -1019,7 +1028,17 @@ void drawSplash()
 {
     M5.Display.fillScreen(0x0000);
     M5.Display.setBrightness(0);
-    M5.Display.pushImage(0, 0, 240, 135, image_data_logo);
+    uint16_t row[240];
+    int x = 0, y = 0;
+    for (const auto& run : splash::runs) {
+        for (int i = 0; i < run.count; ++i) {
+            row[x++] = run.color;
+            if (x == 240) {
+                M5.Display.pushImage(0, y++, 240, 1, row);
+                x = 0;
+            }
+        }
+    }
     for (int b = 0; b <= 100; b += 10) {
         M5.Display.setBrightness(b);
         M5.delay(25);
@@ -2753,6 +2772,7 @@ uint32_t speedIntervalMs()
 
 void loadMusicIndex(const std::vector<std::string>& page)
 {
+    if (!book_publish::recover(MUSIC_INDEX_FILE, MUSIC_PREVIOUS)) return;
     FILE* f = fopen(MUSIC_INDEX_FILE, "rb");
     if (!f) return;
     char line[192];
@@ -3018,6 +3038,7 @@ std::string selectedPath()
 std::string musicProblemBody(const std::string& path, const std::string& err)
 {
     struct stat st = {};
+    if (err.rfind("low heap ", 0) == 0) return baseName(path) + "\n" + err;
     std::string body = baseName(path);
     if (stat(path.c_str(), &st) == 0) {
         body += "\nSIZE ";
@@ -3100,26 +3121,13 @@ bool probeSelectedMusic(std::string* status)
 
 bool hasMusicPlaybackHeap(std::string* err = nullptr)
 {
-    const size_t pcm_values = (AUDIO_OUTPUT_RATE * CHUNK_MS / 1000) + MINIMP3_MAX_SAMPLES_PER_FRAME;
-    const auto allocationNeeded = [](size_t current_capacity, size_t required_capacity, size_t element_size) {
-        return current_capacity >= required_capacity ? static_cast<size_t>(0) : required_capacity * element_size;
-    };
-    const size_t input_need = allocationNeeded(mp3_buf.capacity(), INPUT_BUF_SIZE, sizeof(uint8_t));
-    const size_t frame_need = allocationNeeded(mp3_frame_pcm.capacity(), MINIMP3_MAX_SAMPLES_PER_FRAME, sizeof(mp3d_sample_t));
-    const size_t current_need = allocationNeeded(pcm_chunk.capacity(), pcm_values, sizeof(int16_t));
-    const size_t queued_need = allocationNeeded(pcm_next_chunk.capacity(), pcm_values, sizeof(int16_t));
-    const size_t required_total = input_need + frame_need + current_need + queued_need + 8192;
-    const size_t required_block = std::max(std::max(input_need, frame_need), std::max(current_need, queued_need));
     const size_t largest = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
     const size_t free_bytes = heap_caps_get_free_size(MALLOC_CAP_8BIT);
-    if (largest >= required_block && free_bytes >= required_total) return true;
-    if (err) {
-        *err = "low heap ";
-        *err += std::to_string(static_cast<unsigned long long>(largest));
-        *err += "B free ";
-        *err += std::to_string(static_cast<unsigned long long>(free_bytes));
-        *err += "B";
-    }
+    playback_profile = music_memory::choose({mp3_buf.capacity(), mp3_frame_pcm.capacity(),
+                                             pcm_chunk.capacity(), pcm_next_chunk.capacity()},
+                                            free_bytes, largest);
+    if (playback_profile.input) return true;
+    if (err) *err = "low heap " + std::to_string(free_bytes) + "\nBLOCK " + std::to_string(largest);
     return false;
 }
 
@@ -3200,6 +3208,14 @@ void releaseVector(std::vector<T>* values)
     std::vector<T>().swap(*values);
 }
 
+void releaseMusicBuffers()
+{
+    releaseVector(&mp3_buf);
+    releaseVector(&mp3_frame_pcm);
+    releaseVector(&pcm_chunk);
+    releaseVector(&pcm_next_chunk);
+}
+
 void releaseTransientBuffersForVoice()
 {
     // clear() retains capacity. Reader and Music could therefore leave the
@@ -3212,10 +3228,7 @@ void releaseTransientBuffersForVoice()
     }
     M5.Speaker.stop();
 
-    releaseVector(&mp3_buf);
-    releaseVector(&mp3_frame_pcm);
-    releaseVector(&pcm_chunk);
-    releaseVector(&pcm_next_chunk);
+    releaseMusicBuffers();
     std::string().swap(reader_text);
     releaseVector(&reader_lines);
     releaseVector(&reader_words);
@@ -3232,7 +3245,7 @@ void releaseTransientBuffersForVoice()
 bool refillInput()
 {
     if (!mp3_fat_open) return false;
-    if (mp3_pos > 0 && (mp3_pos > mp3_buf.size() / 2 || mp3_len - mp3_pos < 8192)) {
+    if (mp3_pos > 0 && (mp3_pos > mp3_buf.size() / 2 || mp3_len - mp3_pos < mp3_buf.size() / 2)) {
         const size_t remain = mp3_len - mp3_pos;
         memmove(mp3_buf.data(), mp3_buf.data() + mp3_pos, remain);
         mp3_len = remain;
@@ -3349,7 +3362,9 @@ bool startPlaybackOnce(std::string* err = nullptr)
         return false;
     }
     mp3dec_init(&mp3_dec);
-    mp3_buf.assign(INPUT_BUF_SIZE, 0);
+    mp3_buf.assign(playback_profile.input, 0);
+    pcm_chunk.reserve(playback_profile.pcm());
+    pcm_next_chunk.reserve(playback_profile.pcm());
     mp3_frame_pcm.assign(MINIMP3_MAX_SAMPLES_PER_FRAME, 0);
     mp3_len = 0;
     mp3_pos = 0;
@@ -3375,7 +3390,7 @@ bool startPlaybackOnce(std::string* err = nullptr)
 #else
     M5.Speaker.playRaw(pcm_chunk.data(), pcm_chunk.size(), pcm_rate, false);
 #endif
-    playback_decode_after_ms = M5.millis() + 100;
+    playback_decode_after_ms = M5.millis() + playback_profile.ms / 4;
     screen = Screen::MusicPlaying;
     dirty = true;
     blockInput(400);
@@ -3423,7 +3438,7 @@ void nextTrack(int delta)
         const std::string path = selectedPath();
         if (!startPlayback(&err)) {
             if (!shuffle_on || !playNextAvailableTrack(delta, &err)) {
-                showMessage("BAD MP3", musicProblemBody(path, err), MessageReturn::Music);
+                showMessage(err.rfind("low heap ", 0) == 0 ? "LOW MEMORY" : "BAD MP3", musicProblemBody(path, err), MessageReturn::Music);
                 blockInput(500);
             }
         }
@@ -3493,11 +3508,11 @@ bool decodeChunkInto(std::vector<int16_t>& out, std::string* err = nullptr)
         return false;
     }
     out.clear();
-    int target_values = AUDIO_OUTPUT_RATE * CHUNK_MS / 1000;
+    const int target_values = playback_profile.target();
     if (mp3_frame_pcm.size() < MINIMP3_MAX_SAMPLES_PER_FRAME) {
         mp3_frame_pcm.assign(MINIMP3_MAX_SAMPLES_PER_FRAME, 0);
     }
-    out.reserve(target_values + MINIMP3_MAX_SAMPLES_PER_FRAME);
+    out.reserve(playback_profile.pcm());
     bool saw_sync = false;
     for (int attempts = 0; attempts < 512 && static_cast<int>(out.size()) < target_values;) {
         if (!refillInput()) break;
@@ -3531,7 +3546,6 @@ bool decodeChunkInto(std::vector<int16_t>& out, std::string* err = nullptr)
                 out.push_back(safeAudioSample(sample));
             }
             mp3_pos += info.frame_bytes;
-            target_values = std::max(1024, AUDIO_OUTPUT_RATE * CHUNK_MS / 1000);
         } else {
             ++mp3_pos;
         }
@@ -3589,7 +3603,7 @@ void updateAudio()
         } else {
             const std::string path = override_music_path.empty() ? selectedPath() : override_music_path;
             stopPlayback();
-            showMessage("BAD MP3", musicProblemBody(path, err), MessageReturn::Music);
+            showMessage(err.rfind("low heap ", 0) == 0 ? "LOW MEMORY" : "BAD MP3", musicProblemBody(path, err), MessageReturn::Music);
         }
         dirty = true;
         blockInput(350);
@@ -4199,8 +4213,17 @@ void openLauncherApp(int index)
         screen = Screen::Plaud;
         blockInput(250);
     }
+    else if (index == FLASHLIGHT_INDEX) {
+        // An EOF or decoder error must not bypass the light's brightness restore.
+        if (playing || music_autostart_pending) stopPlayback();
+        brightness_before_light = M5.Display.getBrightness();
+        flashlight.select(Flashlight::Mode::White, M5.millis());
+        screen = Screen::Flashlight;
+        blockInput(200);
+        dirty = true;
+    }
 #ifdef POCKET_USTM
-    else if (index == 15) {
+    else if (index == FLASHLIGHT_INDEX + 1) {
         if (connection_httpd || connection_upload_active || playing || journey.active()) {
             showMessage("POCKET AI", "Stop Transfer / audio / Journey");
             return;
@@ -4352,7 +4375,7 @@ void drawCyberAccent()
 
 void drawLauncher()
 {
-    static const char* labels[] = {"[#] LISTEN", "[=] READ", "[+] WRITE", "[o] VOICE", "[~] TIME", "[*] FILES", "[?] DECIDE", "[x] ROUTINES", "[%] SETTINGS", "[~] TRANSFER", "[>] INBOX", "[^] JOURNEY", "[P] PLAUD", "[G] GAMES", "[>] VIDEO"
+    static const char* labels[] = {"[#] LISTEN", "[=] READ", "[+] WRITE", "[o] VOICE", "[~] TIME", "[*] FILES", "[?] DECIDE", "[x] ROUTINES", "[%] SETTINGS", "[~] TRANSFER", "[>] INBOX", "[^] JOURNEY", "[P] PLAUD", "[G] GAMES", "[>] VIDEO", "[F] FLASHLIGHT"
 #ifdef POCKET_USTM
         , "[A] POCKET AI"
 #endif
@@ -4383,7 +4406,7 @@ void drawLauncher()
     canvas.setCursor(8, 106);
     canvas.printf("2/S RESUME %s", resumeName());
     canvas.setCursor(8, 122);
-    canvas.print("OK OPEN  D DASH  R/N/M");
+    canvas.print("OK OPEN  D DASH  R/N/M  F LIGHT");
     canvas.pushSprite(0, 0);
 }
 
@@ -6616,7 +6639,7 @@ struct UploadCheck {
         mbedtls_sha256_free(&ctx);
         read = 0;
     }
-    int step(const std::string& path, size_t total, const std::string& expected) {
+    int step(const std::string& path, size_t total, const std::string& expected, char* output = nullptr) {
         if (!file) {
             file = fopen(path.c_str(), "rb");
             mbedtls_sha256_init(&ctx);
@@ -6633,11 +6656,32 @@ struct UploadCheck {
         if (fgetc(file) != EOF || ferror(file) || mbedtls_sha256_finish(&ctx, hash) != 0) return -1;
         char hex[65] = {};
         for (size_t i = 0; i < 32; ++i) snprintf(hex + i*2, 3, "%02x", hash[i]);
+        if (output) { memcpy(output, hex, sizeof(hex)); return 1; }
         return expected == hex ? 1 : -1;
     }
 } upload_check;
 
 bool cancel_upload = false;
+video::VideoBus upload_bus;
+bool pending_music = false;
+int last_music_khz = 0;
+char music_digest[65] = {};
+
+bool beginMusicBus()
+{
+#ifndef POCKET_EMULATOR_MEDIA
+    if (!upload_bus.begin(sd_card, 5000) && !upload_bus.restore()) return false;
+    last_music_khz = upload_bus.card ? upload_bus.khz : 0;
+#endif
+    return true;
+}
+
+const char* uploadCatalog(const std::string& path)
+{
+    if (path == "/music/INDEX.TXT") return MUSIC_INDEX_FILE;
+    if (path == "/books/BOOKS.IDX") return BOOKS_INDEX_FILE;
+    return nullptr;
+}
 
 void cleanupUploadSession(bool remove_partial)
 {
@@ -6648,6 +6692,7 @@ void cleanupUploadSession(bool remove_partial)
         fclose(connection_upload_file);
         connection_upload_file = nullptr;
     }
+    if (!upload_bus.restore()) connection_sd_available = false;
     if (remove_partial && !connection_upload_part_path.empty()) {
         unlink(connection_upload_part_path.c_str());
     }
@@ -6672,7 +6717,7 @@ void cleanupUploadSession(bool remove_partial)
     connection_pending_full_path.clear();
     connection_pending_original_name.clear();
     connection_pending_error.clear();
-    connection_pending_chunk.clear();
+    chunk_bytes = 0;
     connection_pending_total = 0;
     connection_pending_offset = 0;
 }
@@ -6744,14 +6789,28 @@ void processConnectionUploadOps()
     bool ok = true;
     std::string err;
 
-    if (op == ConnectionUploadOp::Inspect) {
+    if (op == ConnectionUploadOp::MusicDigest) {
+        // Reuse the staged readback worker. Keep the screen and keyboard responsive.
+        int result = -1;
+        if (upload_check.file || beginMusicBus())
+            result = upload_check.step(connection_pending_full_path, connection_pending_total, {}, music_digest);
+        if (!result) {
+            xSemaphoreGive(connection_upload_complete);
+            xSemaphoreGive(connection_upload_mutex);
+            return;
+        }
+        upload_check.reset();
+        ok = upload_bus.restore() && result > 0;
+        if (!ok) err = "digest failed";
+    } else if (op == ConnectionUploadOp::Inspect) {
         uint64_t total = 0;
         connection_sd_available = sdUsage(&total, &connection_free_bytes) && total >= connection_free_bytes;
-        if (connection_sd_available && !book_publish::recover(BOOKS_INDEX_FILE, BOOKS_PREVIOUS))
+        if (connection_sd_available && (!book_publish::recover(BOOKS_INDEX_FILE, BOOKS_PREVIOUS) ||
+                                        !book_publish::recover(MUSIC_INDEX_FILE, MUSIC_PREVIOUS)))
             connection_sd_available = false;
     } else if (op == ConnectionUploadOp::Begin) {
         cleanupUploadSession(true);
-        upload_book_base = pending_book_base;
+        upload_catalog_base = pending_catalog_base;
         char path_err[64] = {};
         std::string stored_api;
         std::string original_name;
@@ -6766,11 +6825,11 @@ void processConnectionUploadOps()
             connection_pending_full_path = final_path;
             connection_pending_original_name = original_name;
             struct stat target = {};
-            if (!upload_book_base.empty()) {
+            if (!upload_catalog_base.empty()) {
                 char current[65] = {};
                 size_t bytes = 0;
-                if (stored_api != "/books/BOOKS.IDX" || connection_pending_total > 1024*1024 ||
-                    !transferDigest(BOOKS_INDEX_FILE, current, &bytes) || upload_book_base != current) {
+                if (!uploadCatalog(stored_api) || connection_pending_total > 1024*1024 ||
+                    !transferDigest(uploadCatalog(stored_api), current, &bytes) || upload_catalog_base != current) {
                     ok = false;
                     err = "catalog changed";
                 }
@@ -6783,7 +6842,9 @@ void processConnectionUploadOps()
             const size_t slash = connection_pending_full_path.find_last_of('/');
             connection_upload_part_path = connection_pending_full_path.substr(0, slash + 1) + "ABVXUP.TMP";
             unlink(connection_upload_part_path.c_str());
-            FILE* f = fopen(connection_upload_part_path.c_str(), "wb");
+            if (pending_music && stored_api.rfind("/music/", 0) == 0 && hasMp3Ext(stored_api))
+                ok = beginMusicBus();
+            FILE* f = ok ? fopen(connection_upload_part_path.c_str(), "wb") : nullptr;
             if (!f) {
                 ok = false;
                 err = "open part ";
@@ -6807,16 +6868,16 @@ void processConnectionUploadOps()
         } else if (connection_pending_total != static_cast<size_t>(connection_upload_total)) {
             ok = false;
             err = "total mismatch";
-        } else if (connection_pending_offset + connection_pending_chunk.size() == static_cast<size_t>(connection_upload_done)) {
+        } else if (connection_pending_offset + chunk_bytes == static_cast<size_t>(connection_upload_done)) {
             // Idempotent acknowledgement: the client may retry when the HTTP
             // response was lost after this exact chunk was already written.
             connection_upload_last_activity_ms = M5.millis();
         } else if (connection_pending_offset != static_cast<size_t>(connection_upload_done)) {
             ok = false;
             err = "offset mismatch";
-        } else if (!connection_pending_chunk.empty()) {
-            size_t wrote = fwrite(connection_pending_chunk.data(), 1, connection_pending_chunk.size(), connection_upload_file);
-            if (wrote != connection_pending_chunk.size()) {
+        } else if (chunk_bytes != 0) {
+            size_t wrote = fwrite(connection_pending_chunk, 1, chunk_bytes, connection_upload_file);
+            if (wrote != chunk_bytes) {
                 ok = false;
                 err = "write ";
                 err += std::strerror(errno);
@@ -6855,12 +6916,18 @@ void processConnectionUploadOps()
             }
             connection_upload_file = nullptr;
         }
-        if (ok) {
+        // The verification worker already checks EOF. Avoid another FAT lookup
+        // on every 4 KiB heartbeat once its read handle is open.
+        if (ok && !upload_check.file) {
             struct stat st = {};
             if (stat(connection_upload_part_path.c_str(), &st) != 0 || static_cast<size_t>(st.st_size) != connection_pending_total) {
                 ok = false;
                 err = "size mismatch";
             }
+        }
+        if (pending_music && connection_pending_digest.empty()) {
+            ok = false;
+            err = "verification required";
         }
         if (ok && !connection_pending_digest.empty()) {
             const int result = upload_check.step(connection_upload_part_path, connection_pending_total,
@@ -6877,12 +6944,18 @@ void processConnectionUploadOps()
                 err = "sha256 mismatch";
             }
         }
-        if (ok && !upload_book_base.empty()) {
+        if (!upload_bus.restore()) {
+            ok = false;
+            err = "SD clock";
+        }
+        if (ok && !upload_catalog_base.empty()) {
+            const char* catalog = uploadCatalog(connection_upload_path);
+            const char* previous = connection_upload_path == "/music/INDEX.TXT" ? MUSIC_PREVIOUS : BOOKS_PREVIOUS;
             char current[65] = {};
             size_t bytes = 0;
-            if (connection_pending_digest.empty() || connection_upload_path != "/books/BOOKS.IDX" ||
-                !transferDigest(BOOKS_INDEX_FILE, current, &bytes) || upload_book_base != current ||
-                !book_publish::replace(BOOKS_INDEX_FILE, BOOKS_PREVIOUS, connection_upload_part_path.c_str())) {
+            if (connection_pending_digest.empty() || !catalog ||
+                !transferDigest(catalog, current, &bytes) || upload_catalog_base != current ||
+                !book_publish::replace(catalog, previous, connection_upload_part_path.c_str())) {
                 ok = false;
                 err = "catalog publish failed";
             }
@@ -6912,7 +6985,7 @@ void processConnectionUploadOps()
     if (!ok && op != ConnectionUploadOp::Abort) {
         cleanupUploadSession(true);
     }
-    connection_pending_chunk.clear();
+    chunk_bytes = 0;
     connection_pending_error = err;
     connection_pending_ok = ok;
     connection_pending_done = true;
@@ -7061,18 +7134,21 @@ esp_err_t connectionStatusHandler(httpd_req_t* req)
     time_offset = connection_time_last_offset_min;
     portEXIT_CRITICAL(&connection_time_mux);
     const char* time_state = time_pending ? "PENDING" : (time_applied ? "APPLIED" : "NONE");
-    char storage[96] = {};
+    char storage[208] = {};
     size_t inspect = 0;
     if (getQueryUint(req, "storage", &inspect) && inspect == 1 && !connection_upload_session &&
         queueUploadOp(ConnectionUploadOp::Inspect, "/api/status")) {
         uint8_t mac[6] = {};
         esp_efuse_mac_get_default(mac);
         snprintf(storage, sizeof(storage),
-                 "device_id=%02x%02x%02x%02x%02x%02x\nsha256=1\nbooks=1\nfree=%lld\n",
+                 "device_id=%02x%02x%02x%02x%02x%02x\nsha256=1\nbooks=1\nmusic=1\nfree=%lld\nheap=%u\nlargest=%u\nminheap=%u\nmusic_khz=%d\n",
                  mac[0], mac[1], mac[2], mac[3], mac[4], mac[5],
-                 connection_sd_available ? static_cast<long long>(connection_free_bytes) : -1LL);
+                 connection_sd_available ? static_cast<long long>(connection_free_bytes) : -1LL,
+                 unsigned(heap_caps_get_free_size(MALLOC_CAP_8BIT)),
+                 unsigned(heap_caps_get_largest_free_block(MALLOC_CAP_8BIT)),
+                 unsigned(heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT)), last_music_khz);
     }
-    char body[736];
+    char body[896];
     snprintf(body, sizeof(body),
              "OK STATUS\n%sap=%s\nhttp=%s\nreq=%d\nlast=%s\nerr=%s\nupload=%s\npath=%s\ndone=%d\ntotal=%d\n"
              "time=%s\nepoch=%llu\noffset=%d\nclock=%lu\n"
@@ -7111,6 +7187,7 @@ esp_err_t connectionListHandler(httpd_req_t* req)
     DIR* dir = nullptr;
     if (api_path != "/") {
         dir = opendir(full_path.c_str());
+        if (!dir && errno == ENOENT && api_path == "/music") return httpd_resp_sendstr(req, "OK LIST /music\nEND\n");
         if (!dir && errno == ENOENT && (api_path == "/books" || api_path == "/notes")) {
             return httpd_resp_sendstr(req, api_path == "/books" ? "OK LIST /books\nEND\n" : "OK LIST /notes\nEND\n");
         }
@@ -7276,9 +7353,22 @@ esp_err_t connectionDownloadHandler(httpd_req_t* req)
         return ESP_OK;
     }
     size_t digest_only = 0;
-    if (getQueryUint(req, "digest", &digest_only) && digest_only == 1 && api_path.rfind("/books/", 0) == 0) {
+    if (getQueryUint(req, "digest", &digest_only) && digest_only == 1 && (api_path.rfind("/books/", 0) == 0 || api_path.rfind("/music/", 0) == 0)) {
         char hex[65] = {};
         size_t bytes = 0;
+        if (api_path.rfind("/music/", 0) == 0 && hasMp3Ext(api_path)) {
+            if (connection_upload_session || st.st_size <= 0 || static_cast<size_t>(st.st_size) > MAX_UPLOAD_BYTES) {
+                sendHttpError(req, "/api/download", "unavailable");
+                return ESP_OK;
+            }
+            connection_pending_full_path = full_path;
+            connection_pending_total = st.st_size;
+            if (!queueUploadOp(ConnectionUploadOp::MusicDigest, "/api/download")) {
+                sendHttpError(req, "/api/download", "digest failed", HTTPD_500_INTERNAL_SERVER_ERROR);
+                return ESP_OK;
+            }
+            return httpd_resp_sendstr(req, music_digest);
+        }
         if (!transferDigest(full_path, hex, &bytes) || bytes != static_cast<size_t>(st.st_size)) {
             sendHttpError(req, "/api/download", "digest failed", HTTPD_500_INTERNAL_SERVER_ERROR);
             return ESP_OK;
@@ -7482,13 +7572,15 @@ esp_err_t connectionUploadBeginHandler(httpd_req_t* req)
         sendHttpError(req, endpoint, "bad size");
         return ESP_OK;
     }
+    size_t music = 0;
+    pending_music = getQueryUint(req, "music", &music) && music == 1;
     char base[66] = {};
-    pending_book_base = getQueryValue(req, "base", base, sizeof(base)) ? base : "";
+    pending_catalog_base = getQueryValue(req, "base", base, sizeof(base)) ? base : "";
     connection_pending_api_path = api_path;
     connection_pending_full_path.clear();
     connection_pending_original_name.clear();
     connection_pending_total = total;
-    if (!queueUploadOp(ConnectionUploadOp::Begin, endpoint, pending_book_base.empty() ? 15000 : 90000)) {
+    if (!queueUploadOp(ConnectionUploadOp::Begin, endpoint, pending_catalog_base.empty() ? 15000 : 90000)) {
         sendHttpError(req, endpoint, connection_pending_error.empty() ? "begin failed" : connection_pending_error.c_str(), HTTPD_500_INTERNAL_SERVER_ERROR);
         return ESP_OK;
     }
@@ -7509,22 +7601,29 @@ esp_err_t connectionUploadChunkHandler(httpd_req_t* req)
         sendHttpError(req, endpoint, "missing args");
         return ESP_OK;
     }
-    if (req->content_len <= 0 || static_cast<size_t>(req->content_len) > (api_path.rfind("/books/", 0) == 0 ? 4096 : MAX_UPLOAD_CHUNK_BYTES) ||
+    if (req->content_len <= 0 || static_cast<size_t>(req->content_len) > ((api_path.rfind("/books/", 0) == 0 || api_path.rfind("/music/", 0) == 0) ? 4096 : MAX_UPLOAD_CHUNK_BYTES) ||
         total == 0 || total > MAX_UPLOAD_BYTES || offset + static_cast<size_t>(req->content_len) > total) {
         sendHttpError(req, endpoint, "bad chunk");
         return ESP_OK;
     }
     char err[64] = {};
-    std::vector<uint8_t> recv_buf(req->content_len);
+    // One HTTP task; the handoff completes before another chunk can arrive.
+    if (!connection_pending_chunk)
+        connection_pending_chunk = static_cast<uint8_t*>(heap_caps_malloc(4096, MALLOC_CAP_8BIT));
+    if (!connection_pending_chunk) {
+        queueUploadOp(ConnectionUploadOp::Abort, endpoint, 5000);
+        sendHttpError(req, endpoint, "buffer unavailable", HTTPD_500_INTERNAL_SERVER_ERROR);
+        return ESP_FAIL;
+    }
     int remaining = req->content_len;
     connection_upload_active = true;
     // The main loop owns the acknowledged offset and original total.
     setConnectionStatus(endpoint, "chunk recv");
     bool ok = true;
-    int pos = 0;
+    int pos = 0, timeouts = 0;
     while (remaining > 0) {
-        int got = httpd_req_recv(req, reinterpret_cast<char*>(recv_buf.data() + pos), remaining);
-        if (got == HTTPD_SOCK_ERR_TIMEOUT) continue;
+        int got = httpd_req_recv(req, reinterpret_cast<char*>(connection_pending_chunk + pos), remaining);
+        if (got == HTTPD_SOCK_ERR_TIMEOUT && ++timeouts < 3) continue;
         if (got <= 0) {
             ok = false;
             snprintf(err, sizeof(err), "recv failed");
@@ -7533,7 +7632,6 @@ esp_err_t connectionUploadChunkHandler(httpd_req_t* req)
         pos += got;
         remaining -= got;
         connection_dirty = true;
-        vTaskDelay(2);
     }
     if (!ok) {
         queueUploadOp(ConnectionUploadOp::Abort, endpoint, 5000);
@@ -7543,7 +7641,7 @@ esp_err_t connectionUploadChunkHandler(httpd_req_t* req)
     connection_pending_api_path = api_path;
     connection_pending_offset = offset;
     connection_pending_total = total;
-    connection_pending_chunk.swap(recv_buf);
+    chunk_bytes = req->content_len;
     if (!queueUploadOp(ConnectionUploadOp::Chunk, endpoint)) {
         sendHttpError(req, endpoint, connection_pending_error.empty() ? "chunk failed" : connection_pending_error.c_str(), HTTPD_500_INTERNAL_SERVER_ERROR);
         return ESP_OK;
@@ -7575,7 +7673,7 @@ esp_err_t finishConnectionUpload(httpd_req_t* req, bool verified)
     }
     connection_pending_api_path = api_path;
     connection_pending_total = total;
-    if (!queueUploadOp(ConnectionUploadOp::Finish, endpoint, api_path == "/books/BOOKS.IDX" ? 90000 : 15000)) {
+    if (!queueUploadOp(ConnectionUploadOp::Finish, endpoint, uploadCatalog(api_path) ? 90000 : 15000)) {
         sendHttpError(req, endpoint, connection_pending_error.empty() ? "finish failed" : connection_pending_error.c_str(), HTTPD_500_INTERNAL_SERVER_ERROR);
         return ESP_OK;
     }
@@ -7664,9 +7762,37 @@ void transferStationEvent(void*, esp_event_base_t, int32_t event, void* data)
     connection_dirty = true;
 }
 
+// Keep the event loop, interfaces and handlers registered across sessions.
+// Only the radio driver and its packet pools are transient.
+bool startTransferDriver(char* err, size_t err_len)
+{
+    if (connection_driver_ready) return true;
+    wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
+    esp_err_t rc = esp_wifi_init(&cfg);
+    if (rc != ESP_OK) {
+        snprintf(err, err_len, "wifi init %s", esp_err_to_name(rc));
+        return false;
+    }
+    rc = esp_wifi_set_storage(WIFI_STORAGE_RAM);
+    if (rc != ESP_OK) {
+        esp_wifi_deinit();
+        snprintf(err, err_len, "wifi storage %s", esp_err_to_name(rc));
+        return false;
+    }
+    connection_driver_ready = true;
+    return true;
+}
+
 bool ensureConnectionStack(char* err, size_t err_len)
 {
-    if (connection_stack_ready) return true;
+    if (!playing && !mp3_fat_open && !rec_play_file && !M5.Speaker.isPlaying()) {
+        releaseMusicBuffers();
+        music_titles.clear();
+        music_physical_names.clear();
+        releaseVector(&tracks);
+        releaseVector(&shuffle_order);
+    }
+    if (connection_stack_ready) return startTransferDriver(err, err_len);
 
     esp_err_t rc = nvs_flash_init();
     if (rc != ESP_OK) {
@@ -7685,30 +7811,20 @@ bool ensureConnectionStack(char* err, size_t err_len)
         return false;
     }
 
-    connection_ap_netif = esp_netif_create_default_wifi_ap();
+    if (!connection_ap_netif) connection_ap_netif = esp_netif_create_default_wifi_ap();
     if (!connection_ap_netif) {
         snprintf(err, err_len, "ap netif");
         return false;
     }
 
-    wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
-    rc = esp_wifi_init(&cfg);
-    if (rc != ESP_OK) {
-        snprintf(err, err_len, "wifi init %s", esp_err_to_name(rc));
-        return false;
-    }
-    rc = esp_wifi_set_storage(WIFI_STORAGE_RAM);
-    if (rc != ESP_OK) {
-        snprintf(err, err_len, "wifi storage %s", esp_err_to_name(rc));
-        return false;
-    }
+    if (!startTransferDriver(err, err_len)) return false;
     rc = esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, transferStationEvent, nullptr);
     if (rc != ESP_OK) {
         snprintf(err, err_len, "wifi events %s", esp_err_to_name(rc));
         return false;
     }
 #ifdef POCKET_WIRELESS
-    station_netif = esp_netif_create_default_wifi_sta();
+    if (!station_netif) station_netif = esp_netif_create_default_wifi_sta();
     if (!station_netif || esp_event_handler_register(IP_EVENT,IP_EVENT_STA_GOT_IP,homeEvent,nullptr)!=ESP_OK) {
         snprintf(err,err_len,"station init");
         return false;
@@ -7897,6 +8013,8 @@ void stopConnections()
     }
     if (connection_httpd) {
         closeTransferServer();
+        heap_caps_free(connection_pending_chunk);
+        connection_pending_chunk = nullptr;
         connection_httpd = nullptr;
     }
     connection_http_on = false;
@@ -8242,6 +8360,20 @@ void drawIfDirty()
 #endif
     if (screen == Screen::BootVideo || screen == Screen::VideoPlaying) return;
     if (!dirty || display_off) return;
+    if (screen == Screen::Connections && connection_upload_session) {
+        static uint32_t last_upload_frame = 0;
+        const auto now = M5.millis();
+        if (now - last_upload_frame < 200) return;
+        last_upload_frame = now;
+    }
+    if (screen == Screen::Flashlight) {
+        const uint16_t color = flashlight.mode == Flashlight::Mode::BlinkRed ? TFT_RED : TFT_WHITE;
+        canvas.fillScreen(flashlight.lit ? color : TFT_BLACK);
+        canvas.pushSprite(0, 0);
+        M5.Display.setBrightness(flashlight.lit ? 255 : 0);
+        dirty = false;
+        return;
+    }
     const bool portrait = screen == Screen::Games && games::portrait();
     const int width = portrait ? SCREEN_H : SCREEN_W;
     const int height = portrait ? SCREEN_W : SCREEN_H;
@@ -8364,6 +8496,7 @@ void updatePower()
         last_charge_frame_ms = now;
         dirty = true;
     }
+    if (screen == Screen::Flashlight) return;
     if ((screen == Screen::Connections && connection_wifi_on) ||
         voice.active || narration::state() != narration::State::Idle ||
         reader_catalog::keepAwake(screen == Screen::ReaderSpeed, speed_paused)) {
@@ -8482,7 +8615,7 @@ void processMusicAutostart()
     std::string err;
     const std::string path = selectedPath();
     if (!startPlayback(&err)) {
-        showMessage("BAD MP3", path.empty() ? (err.empty() ? "no music" : err) : musicProblemBody(path, err));
+        showMessage(err.rfind("low heap ", 0) == 0 ? "LOW MEMORY" : "BAD MP3", path.empty() ? (err.empty() ? "no music" : err) : musicProblemBody(path, err));
     }
     dirty = true;
 }
@@ -8580,6 +8713,23 @@ void handleKey(KeyEvent ev)
         else if (shortcutChar(ev) == 'd') video::toggleStats();
         return;
     }
+    if (screen == Screen::Flashlight) {
+        const char key = shortcutChar(ev);
+        if (ev.key == Key::Left || ev.key == Key::Right) {
+            flashlight.cycle(ev.key == Key::Right, M5.millis());
+            dirty = true;
+        } else if (key >= '1' && key <= '3') {
+            flashlight.select(static_cast<Flashlight::Mode>(key - '1'), M5.millis());
+            dirty = true;
+        } else if (ev.key == Key::Home || ev.key == Key::Back || ev.key == Key::Ok || key == 'f') {
+            M5.Display.setBrightness(brightness_before_light);
+            screen = Screen::Launcher;
+            last_input_ms = M5.millis();
+            blockInput(200);
+            dirty = true;
+        }
+        return;
+    }
     const bool has_shortcut_char = shortcutChar(ev) != 0;
     const bool voiceKey = (screen == Screen::ReaderView || screen == Screen::NotesView) &&
                           shortcutChar(ev) == 'v';
@@ -8637,6 +8787,10 @@ void handleKey(KeyEvent ev)
         if (ev.key == Key::Up || ev.key == Key::Down || ev.key == Key::Left || ev.key == Key::Right ||
             ev.key == Key::Home || ev.key == Key::Back || ev.key == Key::One)
             stopReadAloud();
+    }
+    if (screen == Screen::Launcher && shortcutChar(ev) == 'f') {
+        openLauncherApp(FLASHLIGHT_INDEX);
+        return;
     }
     if (handleOneButtonCapture(ev)) return;
 
@@ -8766,7 +8920,7 @@ void handleKey(KeyEvent ev)
                 std::string err;
                 const std::string path = selectedPath();
                 if (!startPlayback(&err)) {
-                    showMessage("BAD MP3", musicProblemBody(path, err), MessageReturn::Music);
+                    showMessage(err.rfind("low heap ", 0) == 0 ? "LOW MEMORY" : "BAD MP3", musicProblemBody(path, err), MessageReturn::Music);
                     blockInput(500);
                 }
             }
@@ -8792,7 +8946,7 @@ void handleKey(KeyEvent ev)
                 std::string err;
                 const std::string path = selectedPath();
                 if (!startPlayback(&err)) {
-                    showMessage("BAD MP3", musicProblemBody(path, err), MessageReturn::Music);
+                    showMessage(err.rfind("low heap ", 0) == 0 ? "LOW MEMORY" : "BAD MP3", musicProblemBody(path, err), MessageReturn::Music);
                     blockInput(500);
                 }
             }
@@ -9628,6 +9782,9 @@ void handleKey(KeyEvent ev)
             if (!wireless::closeGate()) return;
 #endif
             if (connection_wifi_on || connection_http_on) stopConnections();
+            // Includes leaving after a scan without starting an HTTP session.
+            if (connection_driver_ready && esp_wifi_deinit() == ESP_OK)
+                connection_driver_ready = false;
             screen = Screen::Launcher;
             blockInput(250);
         }
@@ -9800,6 +9957,7 @@ extern "C" void app_main(void)
             ui_anim_last_frame_ms = now;
             dirty = true;
         }
+        if (screen == Screen::Flashlight && flashlight.tick(now)) dirty = true;
         if (screen == Screen::Games && games::update(now)) dirty = true;
 #ifdef POCKET_USTM
         if (screen == Screen::PocketAI && pocket_ai::update(voiceVolume())) {

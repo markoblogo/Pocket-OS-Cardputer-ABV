@@ -55,3 +55,6 @@ if(POCKET_WIRELESS)
     target_compile_definitions(${COMPONENT_LIB} PRIVATE POCKET_WIRELESS=1)
     target_sources(${COMPONENT_LIB} PRIVATE wireless.cpp home_setup.cpp home_pair.cpp)
 endif()
+
+# Keep the launcher and integrated applications within the OTA slot.
+set_source_files_properties(main.cpp PROPERTIES COMPILE_OPTIONS "-Os")

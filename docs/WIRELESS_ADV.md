@@ -49,7 +49,7 @@ wireless firmware installation.
   uses HTTP inside the temporary WPA2 network.
 - Both modes use the same reviewed TXT, Voice backup and clock operations.
   Reconnect and preview again after an interruption. Go stops Transfer.
-  Use [Books](COMPANION_DESKTOP.md#wireless-books) for selected titles. Music and video still require a reader.
+  Use [Books](COMPANION_DESKTOP.md#wireless-books) for selected titles. RC8 adds [selected MP3s](COMPANION_DESKTOP.md#wireless-music). Use the reader for video.
 
 If Discovery finds the saved device but TLS resets, Companion retries
 opening the connection once before sending any HTTP request. This retry
@@ -119,3 +119,37 @@ at 0xe000. Voice stays at 0x410000. Initial migration requires a verified full
 flash backup, a known working slot 0 image under 2 MiB, the rollback-capable
 bootloader and preservation of NVS and Voice. This is separate from routine
 Wi-Fi updates.
+
+## Transfer budget
+
+Local OTA1 development build `9d5aef56` before the Music memory fix, ESP-IDF 5.4.2, compared with the same profile
+including Flashlight before wireless Music. Sizes are bytes, measured from
+the app binary and the ELF section table with xtensa-esp32s3-elf-size -A.
+
+| Metric | Before | After |
+| --- | ---: | ---: |
+| App, 2,097,152-byte slot | 1,862,896 | 1,781,280 |
+| Slot free | 234,256 | 315,872 |
+| Static DRAM (.dram0.data + .dram0.bss) | 67,660 | 67,732 |
+| .iram0.text | 105,699 | 105,699 |
+| .flash.rodata | 552,000 | 492,304 |
+
+The compiler optimizes main.cpp for size. The original 64,800-byte logo packs
+into 6,116 bytes at compile time. One 480-byte stack row is expanded at boot.
+A host check compares all 32,400 pixels. Static DRAM grows by 72 bytes.
+One checked 4 KiB receive allocation replaces two overlapping chunk buffers
+and is freed when Transfer stops. Upload progress redraws at most five times
+per second. The readback worker checks file size once and verifies EOF after hashing. HOME retains pinned HTTPS. DIRECT now reuses HTTP within a batch.
+
+A Mac loopback comparison sent 256 synthetic 4 KiB POSTs to an HTTP/1.1
+echo fixture with a two-byte acknowledgement. Median of three runs dropped
+from 1,046 to 22 ms (256 connections to one). This measures client overhead
+only. No radio, TLS, SD writes or digest checks were included.
+
+At 400 kHz the SPI wire ceiling is 50,000 bytes/s before overhead. The
+MP3 transfer path probes up to 5 MHz for MP3 streaming and digest reads,
+compares two reads against a reference and falls back on probe mismatch.
+Reads cannot establish write reliability. Verify each staged file from SD
+before renaming. Restore the original clock before catalog publication and
+on cleanup. See [first HOME measurements](HARDWARE_ACCEPTANCE.md) for a short MP3. Sustained throughput remains open.
+Follow [the test sequence](SMOKE_TEST.md#wireless-music) before release.

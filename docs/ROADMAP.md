@@ -1,13 +1,39 @@
 # Pocket OS roadmap
 
-[RC7](https://github.com/markoblogo/Pocket-OS-Cardputer-ABV/releases/tag/v0.3.0-rc7)
-adds [selective wireless books](RELEASE_0.3.0-rc7.md), English speech and optional OTA1 builds. See [project status](PROJECT_STATUS.md) for what ships and
-[hardware acceptance](HARDWARE_ACCEPTANCE.md) for remaining device checks.
-The owner confirmed larger network names and PIN-free HOME reconnection.
-**Next on hardware** — [verify DIRECT offline](WIRELESS_ADV.md), then
-check HOME after an IP change, pairing revocation and manual fallback.
+[RC8](https://github.com/markoblogo/Pocket-OS-Cardputer-ABV/releases/tag/v0.3.0-rc8)
+adds [wireless music and Flashlight](RELEASE_0.3.0-rc8.md) to the book sync,
+English speech and optional OTA1 builds introduced in RC7.
+See [project status](PROJECT_STATUS.md) and [hardware acceptance](HARDWARE_ACCEPTANCE.md).
 
-## 1. One Mac application · in progress
+## RC8 · follow-up checks
+
+1. **Memory and Wi-Fi.** [Audit and measurement procedure](WIRELESS_ADV.md#transfer-budget).
+   RC8 packs the splash, reuses the upload buffer, limits redraws
+   and reuses a single connection per media batch when the peer permits it.
+2. **[Wireless Music](COMPANION_DESKTOP.md#wireless-music).** Selected MP3s,
+   content matching and catalog repair are available in RC8. [Three HOME transfers and playback](HARDWARE_ACCEPTANCE.md) passed without reboot. Test files above 5 MB,
+   SD speed fallback and DIRECT without a router.
+   Repeat Preview, rename a source and interrupt a transfer. Verify playback,
+   unrelated files, heap headroom and return to the slow SD clock.
+3. **Flashlight.** Modes and Go passed on ADV. Check dark-phase exit, brightness restoration and sleep
+   on hardware. Keep [Books and connection checks](SMOKE_TEST.md#rc7-wireless-books)
+   in the same hardware pass. Check HOME after an IP change and pairing revocation.
+
+## 0.3.0-rc9 · proposed after wireless Music
+
+- Resume a partial file from a verified offset. Test reconnect, changed sources,
+  wrong device and full SD before enabling selected video and playlists.
+- Back up and restore settings, notes and Reader positions with conflict review.
+  Preserve the card reader workflow for full libraries.
+
+## 0.3.0 stable · release criteria
+
+Complete the [hardware checklist](HARDWARE_ACCEPTANCE.md), interrupted-write and
+OTA rollback tests. Recheck installation on a clean Mac, refresh documentation
+and review M5Burner packaging separately. Keep the two firmware layouts distinct.
+
+### Companion and emulator
+
 
 - Start the virtual ADV from Companion, show live firmware pixels and keypresses
   inside the same window and return to the dashboard. Share the existing engine
@@ -28,23 +54,22 @@ Exit criteria for the first slice: launch from Applications without a terminal,
 reach Launcher, navigate by keyboard or mouse, reset the virtual device, stop
 and relaunch it, and quit without leaving owned processes behind.
 
-## 2. Pocket AI and Pocket Voice · hardware checks
+### Pocket AI and Pocket Voice checks
 
 - The owner received a [USTM-1](USTM_POC.md) reply on ADV. Check repeated
   turns and the saved Tab setting. Larger input and speech were confirmed on ADV.
 - V worked in English notes and books. Check word timing, page turns and return
   to music. Compare intelligibility with [Small-TTS](SMALL_TTS_DONOR.md).
 
-## 3. Wireless sync and firmware · hardware checks
+### Wireless sync and firmware checks
 
 - Verify HOME keeps Mac internet access and DIRECT works offline.
   Check pairing, TXT, Voice, clock, disconnects and retries in both modes.
 - Test the [OTA1 procedure](WIRELESS_ADV.md) including Voice backup,
   digest matching, cancellation, confirmation and rollback on ADV.
 - Retest wireless Books on ADV. Compare upload time, verify a title-only repair,
-  retry after interruption and confirm saved reading positions. Then evaluate
-  individual tracks and video clips. Keep the SD reader
-  for large libraries. [Off-Grid OS](OFFGRID_DONOR.md) remains a reference.
+  retry after interruption and confirm saved reading positions. Keep the SD reader for large libraries.
+  [Off-Grid OS](OFFGRID_DONOR.md) remains a reference.
 
 ## Continuing release checks
 
@@ -55,18 +80,27 @@ separately. Keep storage mutations on the main loop, protect the firmware
 size budget and extract modules when changing behavior. Define a retention
 policy before pruning any backups.
 
-## Later
+## 0.4.0 · proposed reading and listening tools
+
+- Pocket Voice for English practice. Validate synchronized word highlighting,
+  sentence replay, speed controls, vocabulary and a local dictionary.
+- Try screen-off audiobook playback, RSS and podcasts prepared on the Mac.
+  Compare Small-TTS with the existing offline voice before changing engines.
+
+## 0.5.0 · proposed capture and Companion tools
+
+- Explore a Pocket Agent routed through the Mac with explicit confirmation.
+- Longer SD voice recording and a shared timeline for Cardputer markers and
+  manually imported PLAUD transcripts. Validate local transcription separately.
+- Repeatable demo capture and optional Companion automation.
+
+## Research backlog
 
 - **Radio Lab** · Revisit [NoModem](NOMODEM_DONOR.md) once Transfer Wi-Fi
   passes connection, reconnect and retry checks on the physical ADV. First
   evaluate receive-only LTE scanning with the built-in antenna in a separate
   experimental build.
-- Longer SD voice recording and a shared timeline for Cardputer markers and
-  manually imported PLAUD transcripts. Validate local transcription separately.
-- Prepared offline Browser, Reader and Notes polish. Consider optional
-  Mac-side routing only after the core transfers are reliable.
-- Demo capture, M5Burner packaging and visual polish. Keep on-device model
-  research and art experiments optional.
+- Prepared offline Browser, LoRa experiments and visual art remain optional.
 
 ## Someday · no committed milestone
 

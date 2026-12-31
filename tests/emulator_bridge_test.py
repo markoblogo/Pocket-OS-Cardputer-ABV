@@ -32,6 +32,14 @@ class EmulatorBridgeTest(unittest.TestCase):
             data = {'SPAudioDataType':[{'_items':[{'_name':name,'coreaudio_default_audio_output_device':'spaudio_yes'}]}]}
             self.assertEqual(bridge.audio_route_from_profiler(data)['route'], route)
 
+    def test_adv_panel_color_order(self):
+        header = b"P6\n240 135\n255\n"
+        host = bytes.fromhex("0000ff 00ff00 ff0000 ffffff 000000")
+        panel = bytes.fromhex("ff0000 00ff00 0000ff ffffff 000000")
+        self.assertEqual(bridge.adv_panel_ppm(header + host * 6480), header + panel * 6480)
+        with self.assertRaises(ValueError):
+            bridge.adv_panel_ppm(header)
+
     def test_png_preserves_guest_pixels(self):
         pixels = bytes([255, 0, 0]) * (240 * 135)
         png = bridge.png_from_ppm(b"P6\n240 135\n255\n" + pixels)

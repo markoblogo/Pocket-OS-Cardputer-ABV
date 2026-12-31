@@ -19,14 +19,14 @@ with tempfile.TemporaryDirectory() as directory:
     (build / "bootloader").mkdir(parents=True)
     (build / "partition_table").mkdir()
     fixtures = {
-        build / "cardputer-abvx-minimal.bin": bytes(48) + b"0.3.0-rc7\0",
+        build / "cardputer-abvx-minimal.bin": bytes(48) + b"0.3.0-rc8\0",
         build / "bootloader/bootloader.bin": b"bootloader",
         build / "partition_table/partition-table.bin": b"partitions",
     }
     for path, content in fixtures.items():
         path.write_bytes(content)
     (build / "project_description.json").write_text(json.dumps(dict(
-        target="esp32s3",project_name="cardputer-abvx-minimal",project_version="0.3.0-rc7")))
+        target="esp32s3",project_name="cardputer-abvx-minimal",project_version="0.3.0-rc8")))
     args = dict(flash_settings={"flash_size":"8MB"},flash_files={
         "0x0":"bootloader/bootloader.bin","0x8000":"partition_table/partition-table.bin",
         "0x10000":"cardputer-abvx-minimal.bin"})
