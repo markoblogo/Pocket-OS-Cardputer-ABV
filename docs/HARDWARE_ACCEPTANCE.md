@@ -1,5 +1,71 @@
 # Hardware acceptance: current candidate and history
 
+## RC8 · OTA1 and Flashlight · 2026-12-31
+
+Companion verified ten existing Voice backups before staging the private ADV
+image over HOME (pair `71b70220`, SHA-256 prefix `3217f1eb0f06`). Originals
+remained on the device. The owner confirmed installation, launcher F, blinking
+white (2), blinking red (3), steady white (1) and Go back to the launcher.
+
+Brightness restoration, sleep timing, DIRECT and factory USB remain unverified
+on this build. The three-track run below used the preceding development build.
+
+## Three stereo MP3s over HOME · 2026-12-31
+
+On the paired ADV after the Music memory fix, Companion's backend sent three
+44.1 kHz, 192 kb/s tracks sequentially, with separate catalog commits.
+No firmware change was made during this test.
+
+| Bytes | Payload KiB/s | SD verification (s) |
+| ---: | ---: | ---: |
+| 2,663,280 | 85.9 | 12.8 |
+| 2,881,455 | 88.9 | 13.7 |
+| 4,485,791 | 92.6 | 20.5 |
+
+All three verified. A combined repeat preview found three matches and no
+changes or skips. The device returned IDLE with 165 MP3s. The run took 249 s
+including repeat preview. Last status showed 20,692 free heap bytes, a largest
+block of 7,680 bytes and a 4,888-byte low-water mark. The owner confirmed playback of all three tracks after leaving HOME
+without rebooting. This used the development firmware before RC8 was numbered.
+Check memory headroom under repeated loads. Individual files above 5 MB
+and physical DIRECT remain separate checks.
+
+## Music memory retest · 2026-12-31
+
+OTA1 development pair `51da0692`, ADV digest prefix `92ebe2eb740e`.
+The owner confirmed the HOME update and returned to Transfer. A read-only
+Music preview took 3.11 s, found one match and proposed no changes. All
+40,853 bytes read back identically. After readback the active HOME session
+reported 25,092 free heap bytes, a 9,728-byte largest block and a 15,480-byte
+low-water mark. These values describe Transfer, not the player after exit.
+
+The owner confirmed playback after leaving Transfer without a reset, then
+reopened HOME from Music. Paired HTTPS preview (3.12 s) and a second exact
+download passed. The second session reported 20,184 free bytes, a largest
+block of 7,680 bytes and a low-water mark of 8,088 bytes. One round trip
+passed. Check repeated cycles and a fresh large upload before release.
+The original file was uploaded on the previous build.
+
+## Wireless Music over HOME · 2026-12-31
+
+Private OTA1 development pair `9d5aef56`, ADV digest prefix `75497b2ddae2`.
+Companion verified all ten existing Voice backups before staging. After the
+owner returned to HOME, the paired ADV advertised music=1 for the first time.
+The Companion backend sent one 40,853-byte, five-second mono MP3. The first
+preview took 2.37 s. Apply took 15.05 s including inventory and catalog work.
+The payload phase reported 30.8 KiB/s and verification took 1.5 s. The MP3
+bus probe selected 5 MHz. A later HOME status sample showed 20,640 free heap
+bytes, an 8,192-byte largest block and a 10,848-byte low-water mark.
+
+The updated catalog contained 162 tracks. Repeating Preview offered no change
+and a full download matched the source byte for byte. DIRECT, large files, interrupted writes and repeated-session endurance remain open.
+This used the Companion backend directly, without clicking the desktop UI.
+
+**Playback regression on 9d5aef56.** Immediately after leaving HOME, Music
+reported BAD MP3 with low heap on the verified file. The reported 31,744 bytes
+were the largest available block. The total free value was clipped on screen.
+The owner confirmed the same track played after reset without another transfer.
+
 ## Single book over HOME · 2026-12-31
 
 The existing paired ADV was discovered without PIN. A diagnostic client used

@@ -4,7 +4,7 @@
 #include <initializer_list>
 
 namespace video {
-// Only entered on the main loop, with no active transfer, audio stream or writer.
+// Only entered on the main loop, before opening a stream or staged upload.
 // Use a direct, read-only sector probe so FAT's cache cannot hide a bus error.
 struct VideoBus {
     sdmmc_card_t* card=nullptr;
@@ -22,7 +22,7 @@ struct VideoBus {
         card=nullptr;
         return ok;
     }
-    bool begin(sdmmc_card_t* device) {
+    bool begin(sdmmc_card_t* device, int ceiling=10000) {
         fallbacks=0;
         if (!device || !device->host.get_real_freq || !device->host.set_card_clk ||
             device->host.get_real_freq(device->host.slot,&original)!=ESP_OK || original<=0)
@@ -33,6 +33,7 @@ struct VideoBus {
             sdmmc_read_sectors(device,reference,0,2)!=ESP_OK) return false;
         card=device;
         for (int rate : {10000,5000,original}) {
+            if (rate > ceiling && rate != original) continue;
             if (set(rate) && sdmmc_read_sectors(card,check,0,2)==ESP_OK &&
                 !memcmp(reference,check,sizeof(check)) &&
                 sdmmc_read_sectors(card,check,0,2)==ESP_OK &&

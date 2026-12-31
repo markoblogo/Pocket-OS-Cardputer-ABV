@@ -73,6 +73,15 @@ with tempfile.TemporaryDirectory() as directory:
             _, data = request("/api/status")
             data = json.loads(data)
             assert data["ready_import"] and data["sd"]["music"] == 1 and data["sd"]["books"] == 1
+            assert request("/api/wifi/music",b"{}")[0]==403
+            with patch.object(app.core, "DEFAULT_LOCAL_ROOT", root):
+                source = root / "Music Source"
+                source.mkdir(exist_ok=True)
+                (source / "Chosen.mp3").write_bytes(b"\xff\xfb" + bytes(100))
+                status, payload = request("/api/wifi/music",b"{}",app.STATE.token)
+                assert status==200 and json.loads(payload)["tracks"][0]["title"]=="Chosen"
+                assert str(root).encode() not in payload
+                assert request("/api/wifi/music", b'{"path":"/"}', app.STATE.token)[0]==400
             assert request("/api/wifi/link",b"{}")[0]==403
             assert request("/api/wifi/preview",b"{}")[0]==403
             for endpoint in ("/api/wifi/apply","/api/wifi/ota","/api/firmware/test","/api/firmware/accept","/api/flash"):

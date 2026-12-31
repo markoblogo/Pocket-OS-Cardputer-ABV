@@ -1,6 +1,6 @@
 # Companion desktop: connection-first UI
 
-The RC7 Mac window switches between **Companion**, **Emulator** and
+The RC8 Mac window switches between **Companion**, **Emulator** and
 **PLAUD Studio**. Companion shows connection status and four rows for Music,
 Video, Books and Voice. Expand **Device** for firmware, note backup and clock
 sync. Open **Lists** to organize local video.
@@ -72,7 +72,26 @@ The preview expires after five minutes. A new review is required after
 a changed plan or interrupted job. Completed files are skipped on retry.
 In DIRECT, the AP password controls access. Discovery and remembered
 pairing apply to HOME only. The Wi-Fi update action is separate from sync.
-Use the card reader for bulk libraries, music and video. See [data safety](DATA_SAFETY.md).
+Use the card reader for bulk libraries and video. See [data safety](DATA_SAFETY.md).
+
+## Wireless music
+
+Requires RC8 firmware advertising `music=1` and an updated Companion.
+RC7 alone cannot accept these transfers.
+
+1. Copy MP3s into `~/Downloads/Cardputer Local/Music Source` on the Mac.
+   Leave the microSD in the ADV. Open Transfer and connect via HOME or DIRECT.
+2. Choose **Wi-Fi → Music**. Search and check up to 48 tracks, at most
+   32 MiB each. **Preview** reads only the selected source audio and asks
+   the device for fingerprints of same-size candidates.
+3. Review additions and **Title only** changes. Uncheck unwanted rows,
+   choose **Sync selected** and keep Transfer open until the job finishes.
+   Open Music on ADV after leaving Transfer. Check **Log** for upload KiB/s,
+   verification time, SD clock and heap samples.
+4. After interruption, wait for cleanup or reopen Transfer and preview again.
+   A completed MP3 can be indexed without sending its audio twice. A partial
+   file restarts from zero. Wi-Fi keeps unrelated tracks. Full SD mirror sync
+   has different retirement rules.
 
 ## Wireless books
 

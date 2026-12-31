@@ -1,4 +1,9 @@
-# Project status · RC7
+# Project status · 0.3.0-rc8
+
+[RC8](RELEASE_0.3.0-rc8.md) adds Flashlight and [wireless music](COMPANION_DESKTOP.md#wireless-music).
+The owner confirmed [RC8 HOME installation, all three light modes and Go](HARDWARE_ACCEPTANCE.md).
+[Memory and transfer measurements](WIRELESS_ADV.md#transfer-budget) cover the
+build and Mac loopback. [Three full tracks](HARDWARE_ACCEPTANCE.md) transferred and played without a reset on a development ADV. Physical DIRECT and endurance remain open.
 
 [RC7](RELEASE_0.3.0-rc7.md) adds selective wireless book sync. The new book catalog protocol still needs a physical retest. The release USB build uses the factory layout. The private
 dual-slot profile has separate [update instructions](WIRELESS_ADV.md).
@@ -72,7 +77,7 @@ unexplained. OTA staging was confirmed separately. The default release build rem
 Wi-Fi stabilizes. LTE reception on Cardputer ADV remains untested.
 
 Host checks, firmware compilation, emulator behaviour, owner observations and
-public CI/assets are separate evidence. rc6 remains a **pre-release**. Voice
+public CI/assets are separate evidence. RC7 remains a **pre-release**. Voice
 Wi-Fi/ASR quality, power-cut recovery, endurance and the new Reader paths still
 need their physical checks. M5Burner/stable publication is a separate gate.
 

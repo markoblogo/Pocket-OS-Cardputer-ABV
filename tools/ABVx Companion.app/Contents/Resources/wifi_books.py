@@ -1,6 +1,7 @@
-"""Reviewed additive book transfer. No SD mirror retirement or client-provided paths."""
-from contextlib import nullcontext
+"""Reviewed additive book and music transfer. No SD mirror retirement or client-provided paths."""
 import re
+import io
+import time
 
 import abvx_companion as core
 from wifi_sync import parse_fields, sha
@@ -17,7 +18,7 @@ def verify_timeout(size):
 
 
 def batch(link):
-    return link.home.batch() if link.home else nullcontext()
+    return link.media_batch()
 
 
 def prepare(path):
@@ -30,12 +31,14 @@ def prepare(path):
     return data, core.ascii_index_title(title), fmt, core.ascii_index_title(author) if author else ''
 
 
-def inventory(link):
+def inventory(link, section='books'):
+    folder = '/' + section
+    name_index, backup = ('INDEX.TXT','INDEX.BAK') if section == 'music' else (INDEX,'BOOKS.BAK')
     info = link.status(True)
     if info.get('upload') != 'IDLE' or int(info.get('free', -1)) < 0:
         raise ValueError('Insert SD and finish any active transfer.')
-    if info.get('books') != '1' or info.get('sha256') != '1':
-        raise ValueError('Update ADV firmware for wireless Books, then preview again.')
+    if info.get(section) != '1' or info.get('sha256') != '1':
+        raise ValueError(f'Update ADV firmware for wireless {section.title()}, then preview again.')
     if not re.fullmatch('[a-f0-9]{12}', info.get('device_id', '')):
         raise ValueError('Missing ADV identity')
     def listing(path):
@@ -43,21 +46,21 @@ def inventory(link):
         if lines[:1] != ['OK LIST '+path] or lines[-1:] != ['END']:
             raise ValueError('Incomplete SD inventory')
         return lines[1:-1]
-    lines = listing('/books')
+    lines = listing(folder)
     sizes = {}
     for line in lines:
         kind, length, name = line.split(' ', 2)
         key = name.upper()
         if key in sizes or kind not in ('D','F') or not length.isdecimal():
-            raise ValueError('Ambiguous book directory')
+            raise ValueError('Ambiguous media directory')
         sizes[key] = int(length) if kind == 'F' else -1
-    if INDEX not in sizes and 'BOOKS.BAK' in sizes:
+    if name_index not in sizes and backup in sizes:
         raise ValueError('Recover the SD catalog in the Mac card reader first.')
     index = b''
-    if INDEX in sizes:
-        index = link.call('download', path='/books/'+INDEX, limit=MAX_INDEX, timeout=100)
-        if len(index) != sizes[INDEX]:
-            raise ValueError('Incomplete book catalog')
+    if name_index in sizes:
+        index = link.call('download', path=folder+'/'+name_index, limit=MAX_INDEX, timeout=100)
+        if len(index) != sizes[name_index]:
+            raise ValueError('Incomplete media catalog')
     return info, sizes, index
 
 
@@ -117,22 +120,33 @@ def preview(link, root):
                 same=same, duplicates=duplicate, skipped=skipped, base=sha(index), exists=INDEX in sizes)
 
 
-def send(link, name, data, report, base=None):
-    path = '/books/'+name
-    size = len(data)
-    reply = link.call('upload-begin', b'', path=path, size=size, timeout=100, **({'base':base} if base else {})).decode()
+def send(link, name, data, report, base=None, *, section='books', track=None):
+    path = '/' + section + '/' + name
+    size = track['size'] if track else len(data)
+    expected = track['id'] if track else sha(data)
+    options = {'music':1} if track else {}
+    started = time.monotonic()
+    reply = link.call('upload-begin', b'', path=path, size=size, timeout=100, **options, **({'base':base} if base else {})).decode()
     if not reply.startswith('OK BEGIN\n') or parse_fields(reply).get('stored') != path:
-        raise ValueError('Book upload rejected')
+        raise ValueError('Media upload rejected')
     try:
-        for offset in range(0, size, CHUNK):
-            chunk = data[offset:offset+CHUNK]
-            ack = link.call('upload-chunk', chunk, path=path, offset=offset, total=size, timeout=20).decode()
-            if not ack.startswith('OK CHUNK\n') or parse_fields(ack).get('done') != str(offset+len(chunk)):
-                raise ValueError('Bad book offset')
-            if offset % (16*CHUNK) == 0:
-                report(f'{name} · {100*(offset+len(chunk))//size}%')
-        if link.call('upload-verified', b'', path=path, size=size, sha256=sha(data), timeout=verify_timeout(size)).strip() != b'OK FINISH':
+        with (data.open('rb') if track else io.BytesIO(data)) as stream:
+            for offset in range(0, size, CHUNK):
+                chunk = stream.read(min(CHUNK, size-offset))
+                if len(chunk) != min(CHUNK, size-offset):
+                    raise ValueError('Source changed during transfer.')
+                ack = link.call('upload-chunk', chunk, path=path, offset=offset, total=size, timeout=20).decode()
+                if not ack.startswith('OK CHUNK\n') or parse_fields(ack).get('done') != str(offset+len(chunk)):
+                    raise ValueError('Bad upload offset')
+                if offset % (16*CHUNK) == 0:
+                    report(f'{name} · {100*(offset+len(chunk))//size}%')
+            if stream.read(1):
+                raise ValueError('Source grew during transfer.')
+        sent = time.monotonic()
+        if link.call('upload-verified', b'', path=path, size=size, sha256=expected, timeout=verify_timeout(size)).strip() != b'OK FINISH':
             raise ValueError('Upload not confirmed')
+        if track:
+            report(f"{name} · {size/1024/max(sent-started,.001):.1f} KiB/s · verify {time.monotonic()-sent:.1f}s")
     except Exception:
         try:
             if link.status().get('path') == path:
@@ -142,35 +156,128 @@ def send(link, name, data, report, base=None):
         raise
 
 
+MUSIC_INDEX = 'INDEX.TXT'
+MAX_TRACK = 32 * 1024 * 1024
+
+
+def tracks(root):
+    folder = core.default_music_source(root)
+    if folder.is_symlink() or not folder.is_dir():
+        raise ValueError('Choose a local Music Source folder first.')
+    # The browser can select opaque IDs only. Never accept a path over HTTP.
+    return {sha(path.name.encode()): path for path in sorted(core.visible_files(folder, '.mp3'))
+            if not path.is_symlink()}
+
+
+def music_list(root):
+    return [dict(id=key, title=core.ascii_index_title(path.stem), size=path.stat().st_size)
+            for key, path in tracks(root).items()]
+
+
+def preview_music(link, root, ids):
+    files = tracks(root)
+    if (not isinstance(ids, list) or not 1 <= len(ids) <= 48
+            or any(not isinstance(key, str) or key not in files for key in ids)
+            or len(set(ids)) != len(ids)):
+        raise ValueError('Select 1–48 tracks from Music Source.')
+    local, skipped, duplicate = {}, [], 0
+    for key in sorted(ids, key=lambda k: files[k].name):
+        path = files[key]
+        length = path.stat().st_size
+        if not 0 < length <= MAX_TRACK or not core.has_mp3_sync(path):
+            skipped.append(path.name)
+            continue
+        digest = core.file_sha256(path).hex()
+        if digest in local:
+            duplicate += 1
+            continue
+        local[digest] = (path, length)
+    info, sizes, index = inventory(link, 'music')
+    rows = {}
+    for line in index.decode().splitlines():
+        if not line:
+            continue
+        name, sep, title = line.partition('|')
+        if not sep or not title or not name or name.upper() in rows or '|' in title:
+            raise ValueError('Check conflicting entries in INDEX.TXT first.')
+        rows[name.upper()] = line
+    wanted = {length for _, length in local.values()}
+    remote = {}
+    for name, length in sorted(sizes.items(), key=lambda item: item[0] not in rows):
+        if not name.endswith('.MP3') or length not in wanted:
+            continue
+        if not re.fullmatch(r'[A-Z0-9_-]{1,8}\.MP3', name):
+            raise ValueError('Check non-8.3 track filenames with the SD reader.')
+        digest = link.call('download', path='/music/'+name, digest=1, limit=64,
+                           timeout=verify_timeout(length)).decode()
+        if not re.fullmatch('[a-f0-9]{64}', digest):
+            raise ValueError('Invalid track fingerprint')
+        remote.setdefault(digest, name)
+    reserved = set(sizes) | set(rows)
+    numbers = (f'M{i:04}.MP3' for i in range(1,10000) if f'M{i:04}.MP3' not in reserved)
+    items, same = [], 0
+    for digest, (path, length) in local.items():
+        name = remote.get(digest) or next(numbers, None)
+        if not name:
+            raise ValueError('No free track filenames')
+        title = core.ascii_index_title(path.stem)
+        line = name+'|'+title
+        if rows.get(name) == line:
+            same += 1
+            continue
+        items.append(dict(id=digest, title=title, name=name, size=0 if digest in remote else length,
+                          line=line, source=path.name))
+    return dict(device=info['device_id'], sd=True, free=int(info['free']), music=items, tracks=ids,
+                same=same, duplicates=duplicate, skipped=skipped, base=sha(index), exists=MUSIC_INDEX in sizes)
+
+
 def apply(link, root, plan, selected, report=print):
+    music = 'music' in plan
+    section = 'music' if music else 'books'
+    index_name = MUSIC_INDEX if music else INDEX
     with batch(link):
-        report('Checking books…')
-        fresh = preview(link, root)
+        report(f'Checking {section}…')
+        fresh = preview_music(link, root, plan['tracks']) if music else preview(link, root)
         if {**fresh, 'free':plan['free']} != plan:
             raise ValueError('Library changed. Preview again.')
-        chosen = [item for item in plan['books'] if item['id'] in selected]
+        chosen = [item for item in plan[section] if item['id'] in selected]
         if not chosen or len(chosen) != len(selected):
-            raise ValueError('Select books from the preview.')
-        info, sizes, index = inventory(link)
-        if info['device_id'] != plan['device'] or sha(index) != plan['base'] or (INDEX in sizes) != plan['exists']:
+            raise ValueError('Select items from the preview.')
+        info, sizes, index = inventory(link, section)
+        if (info['device_id'] != plan['device'] or sha(index) != plan['base']
+                or (index_name in sizes) != plan['exists']):
             raise ValueError('ADV or catalog changed. Preview again.')
         replace = {item['name'] for item in chosen}
         lines = [line for line in index.decode().splitlines() if line.partition('|')[0].upper() not in replace]
         catalog = ('\n'.join(lines + [item['line'] for item in chosen])+'\n').encode()
         if len(catalog) > MAX_INDEX or sum(i['size']+4096 for i in chosen)+len(catalog)+65536 > int(info['free']):
             raise ValueError('Not enough SD space or catalog too large.')
+        files = tracks(root) if music else {}
         for item in chosen:
             if not item['size']:
                 continue
-            source = core.default_books_source(root)
-            if source.is_symlink():
-                raise ValueError('Books Source changed.')
-            data, *_ = prepare(source / item['source'])
-            if sha(data) != item['id']:
-                raise ValueError('Book changed. Preview again.')
             report(item['title'])
-            send(link, item['name'], data, report)
-        send(link, INDEX, catalog, report, plan['base'] if plan['exists'] else None)
-        if link.call('download', path='/books/'+INDEX, limit=MAX_INDEX, timeout=100) != catalog:
+            if music:
+                path = files.get(sha(item['source'].encode()))
+                if not path or path.is_symlink() or path.stat().st_size != item['size']:
+                    raise ValueError('Track changed. Preview again.')
+                send(link, item['name'], path, report, section='music', track=item)
+            else:
+                source = core.default_books_source(root)
+                if source.is_symlink():
+                    raise ValueError('Books Source changed.')
+                data, *_ = prepare(source / item['source'])
+                if sha(data) != item['id']:
+                    raise ValueError('Book changed. Preview again.')
+                send(link, item['name'], data, report)
+        send(link, index_name, catalog, report, plan['base'] if plan['exists'] else None, section=section)
+        if link.call('download', path=f'/{section}/'+index_name, limit=MAX_INDEX, timeout=100) != catalog:
             raise ValueError('Catalog read-back failed. Preview again.')
-        report(f"Books verified · {sum(bool(i['size']) for i in chosen)} added · {sum(not i['size'] for i in chosen)} titles updated")
+        if music:
+            try:
+                status = link.status(True)
+            except (OSError, RuntimeError, ValueError):
+                status = {}  # Telemetry is optional after successful catalog readback.
+            report('SD kHz / free / largest / low-water (bytes) · ' +
+                   ' / '.join(status.get(key,'?') for key in ('music_khz','heap','largest','minheap')))
+        report(f"{section.title()} verified · {sum(bool(i['size']) for i in chosen)} added · {sum(not i['size'] for i in chosen)} titles updated")

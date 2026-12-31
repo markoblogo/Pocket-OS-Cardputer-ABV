@@ -146,3 +146,10 @@ The [earlier negative probes](archive/EMULATOR_PROBE_2026-12-04.md) are history,
 not the status of the patched runtime. [Framewright capture](FRAMEWRIGHT.md).
 
 Local media/source-folder adapter and review-capture boundaries: [EMULATOR_MEDIA.md](EMULATOR_MEDIA.md).
+
+## ADV display colors
+
+The local QEMU engine writes controller-order pixels to `frame.ppm`.
+The frame bridge and capture tool map them to the ADV panel's BGR wiring.
+Use `/frame.png` to check displayed colors. Flashlight **3** should alternate
+solid red (#ff0000) with black, while **2** alternates white with black.

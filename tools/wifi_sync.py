@@ -15,6 +15,7 @@ import sys
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 
 import abvx_companion as core
 import cardputer_time_sync as clock
@@ -223,6 +224,23 @@ class Transfer:
     def __init__(self, base=voice.DEVICE_URL, *, home=None):
         self.home = home
         self.base = "" if home else voice.device_url(base)
+        self._direct = None
+
+    @contextmanager
+    def media_batch(self):
+        if self.home:
+            with self.home.batch():
+                yield
+            return
+        # The validated AP or loopback address is fixed for this job.
+        target = urllib.parse.urlsplit(self.base)
+        conn = http.client.HTTPConnection(target.hostname, target.port)
+        self._direct = conn
+        try:
+            yield
+        finally:
+            self._direct = None
+            conn.close()
 
     def probe(self):
         # UDP connect selects the local route without transmitting a datagram.
@@ -248,6 +266,25 @@ class Transfer:
         url = endpoint(self.base, route, **query)
         if self.home:
             return self.home.request(url, limit, data, timeout)
+        if self._direct:
+            conn = self._direct
+            conn.timeout = timeout
+            if conn.sock:
+                conn.sock.settimeout(timeout)
+            try:
+                # http.client never follows redirects or uses environment proxies.
+                conn.request('GET' if data is None else 'POST', endpoint('', route, **query),
+                             body=data, headers={'Content-Type':'application/octet-stream'})
+                with conn.getresponse() as response:
+                    if response.status != 200:
+                        raise urllib.error.HTTPError(url, response.status, 'Transfer rejected', {}, None)
+                    body = response.read(limit+1)
+                    if len(body) > limit or response.length:
+                        raise RuntimeError('Invalid Transfer response size')
+                    return body
+            except http.client.HTTPException:
+                conn.close()
+                raise RuntimeError('DIRECT interrupted. Preview again.') from None
         return voice.fetch(url, limit, data=data, timeout=timeout)
 
     def status(self, inspect=False):

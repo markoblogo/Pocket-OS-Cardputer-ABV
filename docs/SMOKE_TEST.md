@@ -13,6 +13,17 @@ test procedure rather than serving as a second evidence ledger.
 4. OK opens the selected module.
 5. GO returns to launcher.
 
+## Flashlight (RC8)
+
+1. From Launcher press **F**. Check full white at maximum backlight with no overlay.
+2. Wait past the configured display timeout. Confirm the light remains steady.
+3. Press **2** for blinking white and **3** for blinking red. Check 500 ms
+   on, 500 ms off. Use **1** to return to steady white. Check **Left/Right**
+   cycle both ways. During a dark phase press **Go** and check that the same
+   launcher row and previous brightness return.
+4. Open **FLASHLIGHT** with **Enter**, verify steady white, then exit with **Enter** or **F**.
+   Confirm normal display sleep resumes. Verify that **F** still types in Notes.
+
 ## Listen / Music
 
 1. Open `LISTEN`.
@@ -233,3 +244,25 @@ time for a fresh 392,735-byte transfer. A second preview should skip identical
 content. Interrupt before catalog publication and verify that another preview
 offers Title only. Check an existing bookmark and unrelated files. Repeat on
 HOME and DIRECT. Record hardware outcomes separately.
+
+## Wireless music
+
+1. On a backed-up test SD, check HOME first, then DIRECT. Use a short playable
+   MP3, a byte-identical copy, a different track and an unrelated existing file.
+2. Check Music → Preview, send one track and record wall time, KiB/s, verification
+   time, clock and free/largest/minimum heap in Log. Play it on ADV.
+3. Repeat Preview, rename the source, apply Title only and check the new title.
+   Confirm no extra MP3, no change to unrelated files and no loss of bookmarks.
+4. Interrupt a payload and later a catalog transfer. Reopen Transfer and retry.
+   Confirm recovery, slow clock restoration and music playback after each run.
+5. Repeat three sessions with the same card. Check for falling free heap,
+   stalled controls, resets or digest mismatches. Stop on any write error.
+
+## Music memory after Transfer
+
+1. From HOME, run Preview and leave with Go. Without resetting, play the
+   transferred track and one older track. Check audio through the end.
+2. Stop Music and reopen HOME without resetting. Verify paired Preview still
+   works. Repeat both directions three times, then try DIRECT and scan-only exit.
+3. Record any LOW MEMORY message including total free bytes and largest block.
+   Test a real decode failure separately. Reboot-only success fails this check.

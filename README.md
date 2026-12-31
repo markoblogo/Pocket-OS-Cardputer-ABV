@@ -6,14 +6,18 @@
 [![Release](https://img.shields.io/github/v/release/markoblogo/Pocket-OS-Cardputer-ABV?include_prereleases&label=release)](https://github.com/markoblogo/Pocket-OS-Cardputer-ABV/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**Read a book, hear it aloud, play music and video, or record a voice note.**
-Pocket OS runs on the Cardputer ADV’s ESP32-S3 with 8 MB of flash and no PSRAM.
-The optional **Pocket AI** build even answers in English and speaks its replies
-through the built-in speaker. All of this works offline.
+**An offline music player, e-reader and voice recorder for the Cardputer ADV.**
+Read along as Pocket Voice speaks English, watch video from microSD or try
+the optional talking Pocket AI. The firmware runs on an ESP32-S3 with 8 MB
+of flash and no PSRAM.
 
-[Download 0.3.0-rc7](https://github.com/markoblogo/Pocket-OS-Cardputer-ABV/releases/tag/v0.3.0-rc7) ·
-[Installation](docs/INSTALL.md) · [Mac Companion](docs/COMPANION_DESKTOP.md) ·
-[Release notes](docs/RELEASE_0.3.0-rc7.md)
+[**Download 0.3.0-rc8**](https://github.com/markoblogo/Pocket-OS-Cardputer-ABV/releases/tag/v0.3.0-rc8) ·
+[Choose your firmware](#install-or-update) · [Mac Companion](#mac-companion) ·
+[Release notes](docs/RELEASE_0.3.0-rc8.md)
+
+**New in RC8** · [Send MP3s over Wi-Fi](#send-music-over-wi-fi) without removing
+the card. Transfer and Music now release memory when you switch between them.
+Press **F** in Launcher for [steady white or blinking white and red](#flashlight).
 
 ![Pocket OS running in the 3D Cardputer ADV emulator on Mac](docs/media/emulator-adv.png)
 
@@ -41,7 +45,7 @@ in the [Companion OTA1 build pair](docs/WIRELESS_ADV.md#build-boundaries).
 
 ## Install or update
 
-**0.3.0-rc7 is a release candidate for Cardputer ADV only.** Check the flash
+**RC8 is a release candidate for Cardputer ADV only.** Check the flash
 layout and [back up internal Voice recordings](docs/INSTALL.md#preserve-existing-data-first)
 before updating. Keep a separate backup of your microSD.
 
@@ -56,8 +60,8 @@ before updating. Keep a separate backup of your microSD.
 
 ## Mac Companion
 
-Download the [Companion source kit](https://github.com/markoblogo/Pocket-OS-Cardputer-ABV/releases/download/v0.3.0-rc7/ABVx-Companion-0.3.0-rc7-source.zip)
-and extract it. With Python 3 and Apple’s Command Line Tools installed,
+Download the [Companion source kit](https://github.com/markoblogo/Pocket-OS-Cardputer-ABV/releases/download/v0.3.0-rc8/ABVx-Companion-0.3.0-rc8-source.zip)
+and extract it, or use the RC8 checkout. With Python 3 and Apple’s Command Line Tools installed,
 run this from the extracted `ABVx-Companion` folder or the repository root.
 
 ```sh
@@ -75,8 +79,26 @@ the full checkout and ESP-IDF 5.4.x.
 | **DIRECT** | In **Transfer**, press **Enter**. Join the network and enter the password shown on the ADV. The Mac may lose internet access while connected. |
 | **FAT32 microSD in a Mac reader** | Sync music, video and full book libraries. The SD card stays separate from the USB programming connection. |
 
-Both Wi-Fi modes support selected books, TXT notes, Voice backup and clock sync.
+Both modes support selected MP3s and books, TXT notes, Voice backup and clock sync.
 [Connection and pairing instructions](docs/COMPANION_DESKTOP.md#transfer-wi-fi-post-rc6)
+
+## Send music over Wi-Fi
+
+1. Update both Companion and the ADV to RC8. Put MP3s in
+   `~/Downloads/Cardputer Local/Music Source`.
+2. Leave the microSD in the ADV. Open **Transfer** and connect via HOME or DIRECT.
+3. In Companion, open **Wi-Fi → Music**. Select up to 48 tracks, each up to
+   32 MiB, then click **Preview**. Review additions and **Title only** repairs.
+4. Click **Sync selected**. Wait for completion, press **Go** and open **Music**.
+
+Companion compares file contents, skips duplicates and leaves unrelated tracks
+in place. If interrupted, preview again. Completed tracks can be reused.
+An incomplete track starts over. Use a card reader for large libraries.
+
+[Wireless Music guide](docs/COMPANION_DESKTOP.md#wireless-music) ·
+[Hardware results](docs/HARDWARE_ACCEPTANCE.md) — three tracks played after
+HOME transfer without a reset on a development build. Physical DIRECT and
+tracks over 5 MB still need testing.
 
 ## Send a book over Wi-Fi
 
@@ -91,6 +113,13 @@ Companion compares converted text by content. **Title only** updates the title
 and author without sending a second copy. If the connection drops, preview
 again to reuse completed files. Wi-Fi leaves other books on the card.
 [Book sync and recovery](docs/COMPANION_DESKTOP.md#wireless-books)
+
+## Flashlight
+
+Press **F** in Launcher for maximum brightness. **1** gives steady white, **2** blinks white and
+**3** blinks red. **Left / Right** cycle modes. Both blink once per second.
+**Go**, **Enter** or **F** restores the previous brightness and sleep timer.
+The next launch always starts on steady white.
 
 ## Music, video and notes
 
@@ -126,6 +155,7 @@ Turn the ADV clockwise for **Tetris**, play draw-one **Klondike**, or explore
 
 ## Emulator and PLAUD Studio
 
+[Download the RC8 visual assets](https://github.com/markoblogo/Pocket-OS-Cardputer-ABV/releases/download/v0.3.0-rc8/Pocket-OS-Emulator-0.3.0-rc8-assets.zip).
 The optional [Apple silicon emulator](docs/EMULATOR.md) runs ADV firmware in
 a patched QEMU. Click the labelled keys or use your Mac keyboard. The local
 [Virtual SD](docs/EMULATOR_MEDIA.md) profile uses the same media folders as

@@ -10,7 +10,7 @@
 <div class="shell" hidden>
   <aside class="rail">
     <div class="brand">ABV<span>x</span></div>
-    <div class="version">MAC COMPANION / 0.3.0-rc7</div>
+    <div class="version">MAC COMPANION / 0.3.0-rc8</div>
     <nav class="nav"><a class="active" href="#device">01 DEVICE</a><a href="#activity">02 ACTIVITY</a><a href="#content">03 CONTENT</a><a href="#firmware">04 FIRMWARE</a></nav>
     <div class="rail-state"><div><i id="railLed" class="led"></i><span id="railLabel">SCANNING</span></div><div id="railPath" class="tiny">Looking for ABVx SD...</div></div>
   </aside>
@@ -186,7 +186,7 @@
 <dialog id="wifiDialog">
   <div class="actions"><strong>Wi-Fi sync</strong><button class="end" id="wifiClose">Close</button></div>
   <div class="actions"><label>Transfer <select id="wifiMode"><option value="direct">DIRECT</option><option value="home">HOME</option></select></label>
-    <label>Send <select id="wifiSection"><option value="sync">Sync &amp; OTA</option><option value="books">Books</option></select></label></div>
+    <label>Send <select id="wifiSection"><option value="sync">Sync &amp; OTA</option><option value="books">Books</option><option value="music">Music</option></select></label></div>
   <p id="directHelp">Join the WPA2 network shown on ADV.</p>
   <div id="homeFields" hidden>
     <div class="actions">
@@ -208,6 +208,11 @@
   </div>
   <div id="wifiLink" role="status"></div>
   <details id="linkHistory"><summary>Link log</summary><pre id="linkEvents"></pre></details>
+  <details id="musicPick" hidden>
+    <summary>Music Source · <span id="trackCount">0</span> selected</summary>
+    <input id="trackFilter" type="search" placeholder="Find tracks" aria-label="Filter Music Source">
+    <div id="trackList"></div>
+  </details>
   <p role="status" id="wifiStatus"></p>
   <div id="wifiRows"></div>
   <div class="actions"><button id="previewWiFi">Preview</button><button id="updateWiFi" disabled>Wi-Fi update</button><button class="end" id="applyWiFi" disabled>Sync selected</button></div>
@@ -812,7 +817,7 @@ setInterval(refresh, 2200);
       <div class="space"><i id="spaceUsed"></i></div></div>
   </section>
   <div class="strip">Library</div>
-  <section class="channel"><span class="index">01</span><h2>Music</h2><small>MP3 / SD</small>
+  <section class="channel"><span class="index">01</span><h2>Music</h2><small>MP3 / Wi-Fi / SD</small>
     <div class="rowActions" id="simpleMusic"><button class="btn primary" id="simpleSyncMusic">Sync music</button></div></section>
   <section class="channel"><span class="index">02</span><h2>Books</h2><small>EPUB · FB2 · TXT / SD · Wi-Fi</small>
     <div class="rowActions" id="simpleBooks"><button class="btn primary" id="simpleSyncBooks">Sync books</button></div></section>
@@ -842,10 +847,42 @@ setInterval(refresh, 2200);
   }
   const wifi=el('wifiDialog'), rows=el('wifiRows'), hint=el('wifiStatus');
   const section=el('wifiSection');
+  const picker=el('musicPick'), tracks=el('trackList'), filter=el('trackFilter');
+  let loadId=0;
+  const trackIds=()=>[...tracks.querySelectorAll('input:checked')].map(box=>box.value);
+  filter.oninput=()=>{
+    const q=filter.value.trim().toLowerCase();
+    for(const line of tracks.children)line.hidden=!line.textContent.toLowerCase().includes(q);
+  };
+  tracks.onchange=()=>{
+    resetPlan();
+    el('trackCount').textContent=trackIds().length;
+  };
+  async function loadMusic(){
+    const id=++loadId;
+    picker.hidden=section.value!=='music';
+    tracks.replaceChildren();filter.value='';el('trackCount').textContent='0';
+    if(picker.hidden)return;
+    picker.open=true;
+    hint.textContent='Reading Music Source…';
+    try{
+      const data=await postEmpty('music');
+      if(id!==loadId||!wifi.open)return;
+      for(const track of data.tracks){
+        const line=document.createElement('label'), box=document.createElement('input');
+        box.type='checkbox';box.value=track.id;
+        box.disabled=!track.size||track.size>32*1024*1024;
+        line.append(box,document.createTextNode(track.title+' · '+fmt(track.size)));
+        tracks.append(line);
+      }
+      hint.textContent=data.tracks.length?'Select up to 48 tracks · 32 MiB each':'No MP3s in Music Source';
+    }catch(e){if(id===loadId)hint.textContent=e.message}
+  }
   section.onchange=()=>{
     resetLink();
-    el('otaHint').parentElement.hidden=update.hidden=section.value==='books';
-    hint.textContent=update.hidden?'Books Source → ADV · Preview to select titles.':'';
+    el('otaHint').parentElement.hidden=update.hidden=section.value!=='sync';
+    hint.textContent=section.value==='books'?'Books Source → ADV · Preview to select titles.':'';
+    loadMusic();
   };
   const mode=el('wifiMode'), ota=el('otaDialog'), update=el('updateWiFi');
   let lastWifiJob=null,plan=null,online=false,checking=false,linkGeneration=0,linkTimer,otaTarget;
@@ -854,7 +891,7 @@ setInterval(refresh, 2200);
   function updateState(){
     const v=selectedBuild();
     const eligible=v?.tested && v.ota===true;
-    update.disabled=checking||!plan||!!plan.books||!online||!eligible;
+    update.disabled=checking||!plan||!!plan.books||!!plan.music||!online||!eligible;
     el('otaHint').textContent=eligible?'Firmware · '+v.version+' · ADV '+v.adv.slice(0,12):'Select a tested OTA build in Firmware.';
   }
   function forget(id){
@@ -871,7 +908,7 @@ setInterval(refresh, 2200);
   }
   function resetLink(){
     ++linkGeneration;clearTimeout(linkTimer);
-    online=false;checking=false;resetPlan();
+    online=false;checking=false;picker.inert=false;resetPlan();
     el('homeFields').hidden=!home();
     el('directHelp').hidden=home();
     el('wifiLink').classList.remove('ready');
@@ -987,19 +1024,22 @@ setInterval(refresh, 2200);
   }
   rows.onchange=()=>{
     const chosen=new Set(choices());
-    const total=plan?.books?.reduce((sum,b)=>sum+(chosen.has(b.id)?b.size:0),0)||0;
-    const full=plan?.books&&total+65536>plan.free;
-    if(plan?.books)hint.textContent=full?'Not enough SD space':chosen.size+' selected · '+fmt(total)+' + catalog';
+    const media=plan?.books||plan?.music;
+    const total=media?.reduce((sum,b)=>sum+(chosen.has(b.id)?b.size:0),0)||0;
+    const full=media&&total+65536>plan.free;
+    if(media)hint.textContent=full?'Not enough SD space':chosen.size+' selected · '+fmt(total)+' + catalog';
     el('applyWiFi').disabled=checking||!plan||!chosen.size||!!full;
   };
   el('wireless').onclick=()=>{
     try{if(localStorage.getItem('adv.transfer')==='home')mode.value='home'}catch{}
     wifi.showModal();
-    changeMode();
+    changeMode();loadMusic();
   };
   el('wifiClose').onclick=()=>wifi.close();
   el('previewWiFi').onclick=async()=>{
     resetPlan();
+    const ids=section.value==='music'?trackIds():null;
+    if(ids&&(!ids.length||ids.length>48)){hint.textContent='Select 1–48 tracks first';picker.open=true;return}
     const d=home()&&selectedHome();
     if(d&&!d.known&&!el('homeMatch').checked){hint.textContent='Confirm the matching ID first.';return}
     const payload=d?.known?{mode:'paired',ip:d.ip}:home()?{mode:el('homeSave').checked?'remember':'home',ip:el('homeIP').value.trim(),cert:el('homeCert').value.trim(),pin:el('homePin').value}:{};
@@ -1011,7 +1051,8 @@ setInterval(refresh, 2200);
     clearTimeout(linkTimer);
     checking=true;
     if(section.value==='books')payload.section='books';
-    hint.textContent=payload.section?'Comparing books…':'Reading inventory…';
+    if(ids){payload.section='music';payload.tracks=ids;picker.open=false;picker.inert=true}
+    hint.textContent=ids?'Comparing tracks…':payload.section?'Comparing books…':'Reading inventory…';
     try{
       const result=await api('/api/wifi/preview',{method:'POST',body:JSON.stringify(payload)});
       if(gen!==linkGeneration||!wifi.open){forget(result.plan.id);return}
@@ -1048,14 +1089,16 @@ setInterval(refresh, 2200);
           rows.append(details);
         }
       }
-      if(plan.books){
+      const media=plan.books||plan.music;
+      if(media){
         const info=document.createElement('small');
         info.textContent=plan.same+' current · '+plan.duplicates+(plan.duplicates===1?' duplicate · ':' duplicates · ')+plan.skipped.length+' skipped';
         rows.append(info);
         if(plan.skipped.length)info.append(document.createTextNode(' · '+plan.skipped.join(', ')));
-        if(!plan.books.length)hint.textContent=plan.same?'Books up to date':'No transferable titles in Books Source';
-        for(const book of plan.books){
+        if(!media.length)hint.textContent=plan.music?(plan.same?'Tracks up to date':'No transferable tracks'):plan.same?'Books up to date':'No transferable titles in Books Source';
+        for(const book of media){
           row(book.id,(book.size?'+ '+fmt(book.size):'Title only')+' · '+book.title+(book.author?' — '+book.author:''));
+          if(plan.music)rows.lastElementChild.querySelector("input").checked=true;
           rows.lastElementChild.className='wifiBook';
           rows.lastElementChild.title=book.source+' → '+book.name;
         }
@@ -1080,7 +1123,8 @@ setInterval(refresh, 2200);
       }
     }finally{
       if(gen===linkGeneration){
-        checking=false;updateState();
+        checking=false;picker.inert=false;updateState();
+        if(plan?.music?.length)rows.onchange();
         if(home())el('previewWiFi').disabled=false;
         else checkLink(gen);
       }
@@ -1278,7 +1322,7 @@ setInterval(refresh, 2200);
     el('simpleConnectionHelp').textContent=!actualStatus?'Checking devices…':ready?'SD mounted':hasUSB?'USB connected':'No device connected';
     el('simpleSD').classList.toggle('on',ready);
     el('simpleUSB').classList.toggle('on',hasUSB);
-    el('sdInfo').textContent=ready?sd.music+' tracks · '+sd.books+' books · '+sd.notes+' notes':'Books via Wi-Fi · SD for music and video';
+    el('sdInfo').textContent=ready?sd.music+' tracks · '+sd.books+' books · '+sd.notes+' notes':'Books & MP3 via Wi-Fi · Video via SD';
     el('freeSD').textContent=ready?fmt(sd.free)+' free':'';
     el('spaceUsed').style.width=(ready&&sd.total?100*sd.used/sd.total:0)+'%';
     el('simpleSyncVideo').disabled=!ready||running;el('simpleSyncMusic').disabled=!ready||running;el('simpleSyncBooks').disabled=!ready||running;
