@@ -6,6 +6,28 @@ of application screens. The 3D enclosure is presentation; keyboard events enter
 the emulated TCA8418 and Go enters GPIO0. Reset targets the virtual board only.
 This tool supplements, and does not replace, physical-device acceptance.
 
+## Local Companion snapshot
+
+From a prepared checkout, choose an unused destination on this Mac.
+
+```sh
+ABVX_LOCAL_EMULATOR=1 zsh tools/install_companion_app.zsh "$HOME/Applications/ABVx Companion.app"
+```
+
+This opt-in install needs a physical firmware build in `build/` with
+`-DPOCKET_EMULATOR_MEDIA=OFF`, the matching ESP-IDF environment, the generated
+ADV model, Three.js assets, local ESP32-S3 ROM and patched QEMU from the steps
+below. The Mac still needs its Python and QEMU libraries (GLib and libgcrypt).
+The installer bundles a fixed firmware snapshot and blank SPIFFS. Reinstall
+to refresh the snapshot. Keep the resulting app private. Release kits exclude
+these runtime files.
+
+Open **Emulator**. Verify the Launcher appears, click a key, press Enter
+on the Mac and use Go to return. Reset affects only the virtual board.
+Studio and Emulator share a session. Quitting Companion stops its own board.
+The base profile has no SD. Use the [media profile](EMULATOR_MEDIA.md)
+to enable the virtual card in Companion. Generated PLAUD assets still need the checkout.
+
 ## What is and is not qualified
 
 | Surface | Boundary |

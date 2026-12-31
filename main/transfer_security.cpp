@@ -12,3 +12,10 @@ bool generateTransferPassword(char* output, size_t output_size, uint32_t random_
     return std::snprintf(output, output_size, "abvx%08lx",
                          static_cast<unsigned long>(random_value)) == 12;
 }
+
+bool generateTransferSSID(char* output, size_t output_size, uint32_t random_value)
+{
+    if (!output || output_size < 20) return false;
+    return std::snprintf(output, output_size, "ABVX-Cardputer-%04X",
+                         static_cast<unsigned>(random_value & 0xffff)) == 19;
+}

@@ -11,7 +11,7 @@ installed. Start the player with LAN access and a strong shared token:
 INTEGRATION_HOST=0.0.0.0 INTEGRATION_TOKEN=choose-a-long-secret npm start
 ```
 
-Start **Connections** on Cardputer and join its temporary `ABVX-Cardputer` Wi-Fi from the computer. TONFELD remains loopback-only unless `INTEGRATION_HOST` is explicitly changed, and it refuses tokenless LAN mode. YouTube Music also needs another internet path on the computer, such as Ethernet, while Wi-Fi is attached to Cardputer.
+Start **Connections** on Cardputer and join its temporary `ABVX-Cardputer` Wi-Fi (with the displayed suffix on newer builds) from the computer. TONFELD remains loopback-only unless `INTEGRATION_HOST` is explicitly changed, and it refuses tokenless LAN mode. YouTube Music also needs another internet path on the computer, such as Ethernet, while Wi-Fi is attached to Cardputer.
 
 ## Configure Pocket OS
 

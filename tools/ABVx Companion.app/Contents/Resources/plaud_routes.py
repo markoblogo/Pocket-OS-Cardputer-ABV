@@ -1,4 +1,6 @@
 """PLAUD Link HTTP extension for the existing Companion; no second web service."""
+import virtual_library
+import firmware_versions as firmware
 import hashlib
 import io
 import json
@@ -31,6 +33,16 @@ class PlaudRoutes:
         self._link = None
         self.microphone = MacMicrophone(os.environ.get('ABVX_PLAUD_MIC_HELPER', str(default)))
         self.cloud = PlaudMCPClient()  # No process, login or account access.
+        local = Path(__file__).resolve().parent / 'virtual-board'
+        self.embedded = (local / 'snapshot.json').is_file()
+        self.runtime = local if self.embedded else self.project
+        self.library = None
+        self.refreshing = lambda: False
+        if self.embedded and not any(k in os.environ for k in (
+                'ABVX_EMULATOR_BUILD','ABVX_EMULATOR_SD_IMAGE','ABVX_EMULATOR_MEDIA_ROOT')):
+            if json.loads((local/'snapshot.json').read_text()).get('virtualSD'):
+                self.library = virtual_library.HOME
+        self.candidate = None
         self.process = None
         self.board_directory = None
         self.films = {}
@@ -59,23 +71,25 @@ class PlaudRoutes:
 
     def get(self, h, path, token):
         ui = Path(__file__).parent / 'plaud_ui'
-        studio = {'/studio/':(ui/'index.html','text/html; charset=utf-8'),
+        studio = {'/deck.css':(ui.parent/'companion_ui/deck.css','text/css; charset=utf-8'),
+                  '/emulator/':(ui.parent/'companion_ui/emulator.html','text/html; charset=utf-8'),
+                  '/studio/':(ui/'index.html','text/html; charset=utf-8'),
                   '/studio/plaud_scene.js':(ui/'plaud_scene.js','text/javascript'),
                   '/studio/plaud-wordmark.png':(ui/'plaud-wordmark.png','image/png'),
-                  '/studio/device.js':(self.project/'tools/emulator/device.js','text/javascript'),
+                  '/studio/device.js':(self.runtime/'tools/emulator/device.js','text/javascript'),
                   '/studio/assets/plaud.glb':(self.project/'build/emulator-probe/plaud/plaud-note-pro.glb','model/gltf-binary'),
-                  '/assets/cardputer-adv.glb':(self.project/'build/emulator-probe/device/cardputer-adv.glb','model/gltf-binary')}
+                  '/assets/cardputer-adv.glb':(self.runtime/'build/emulator-probe/device/cardputer-adv.glb','model/gltf-binary')}
         allowed_vendor={'build/three.module.js','build/three.core.js','examples/jsm/loaders/GLTFLoader.js',
                         'examples/jsm/controls/OrbitControls.js','examples/jsm/utils/BufferGeometryUtils.js'}
         if path.startswith('/vendor/three/') and path[len('/vendor/three/'):] in allowed_vendor:
-            studio[path]=(self.project/'build/emulator-probe/three'/path[len('/vendor/three/'):],'text/javascript')
+            studio[path]=(self.runtime/'build/emulator-probe/three'/path[len('/vendor/three/'):],'text/javascript')
         if path in studio:
             file,kind=studio[path]
             if not file.is_file():
                 h._error(503,'Studio assets unavailable; run tools/setup_plaud_studio.py in the project checkout')
             else:
                 data=file.read_bytes()
-                if path=='/studio/':data=data.replace(b'__ABVX_TOKEN__',token.encode())
+                if path in ('/studio/','/emulator/'):data=data.replace(b'__ABVX_TOKEN__',token.encode())
                 self.send(h,data,kind)
             return True
         if not path.startswith('/api/plaud/'):
@@ -83,7 +97,9 @@ class PlaudRoutes:
         if not secrets.compare_digest(h.headers.get('X-ABVX-Token',''),token):
             h._error(403,'forbidden');return True
         try:
-            if path=='/api/plaud/state':h._json(200,{'ok':True,**self.link.snapshot()})
+            if path=='/api/plaud/cardputer/info':
+                h._json(200,{'ok':True,**self.board_info()})
+            elif path=='/api/plaud/state':h._json(200,{'ok':True,**self.link.snapshot()})
             elif path=='/api/plaud/cloud':
                 h._json(200,{'ok':True,'state':'NOT_CONNECTED','client':PACKAGE,'capabilities':[],
                     'message':'Official client authorization deferred until physical tests; no account or device accessed'})
@@ -121,34 +137,94 @@ class PlaudRoutes:
         try:
             opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
             with opener.open(req,timeout=4) as response:
-                body=response.read(1024*1024)
+                limit = (128 if route.lower().endswith('.mp3') else 1) * 1024**2
+                body = response.read(limit+1)
+                if len(body)>limit:
+                    raise LinkError('CAPABILITY_UNAVAILABLE','Virtual board response exceeds media limit')
                 return body,response.headers.get('Content-Type','application/json')
         except (OSError,urllib.error.URLError) as exc:
             raise LinkError('CARDPUTER_OFFLINE','Cardputer emulator is stopped; start it explicitly') from exc
 
-    def start_cardputer(self):
+    def board_config(self):
+        probe=self.runtime/'build/emulator-probe'
+        engine=self.runtime.parent.parent/'MacOS/qemu-pocket' if self.embedded else probe/'velxio/qemu-pocket'
+        return (Path(os.environ.get('ABVX_QEMU',engine)),
+                Path(os.environ.get('ABVX_QEMU_ROM_DIR',probe/'velxio')),
+                Path(os.environ.get('ABVX_EMULATOR_BUILD',self.runtime/'build')).resolve())
+
+    def board_info(self):
+        engine,rom,build=self.board_config()
+        required=(engine,rom/'esp32s3_rev0_rom.bin',self.runtime/'tools/emulator/run.py',
+                  self.runtime/'build/emulator-probe/device/cardputer-adv.glb',
+                  self.runtime/'build/emulator-probe/three/build/three.module.js',
+                  build/'flasher_args.json',build/'cardputer-abvx-minimal.bin',
+                  build/'bootloader/bootloader.bin',build/'partition_table/partition-table.bin')
+        ready=all(f.is_file() for f in required) and os.access(engine,os.X_OK)
+        metadata=self.runtime/'snapshot.json' if self.embedded and 'ABVX_EMULATOR_BUILD' not in os.environ else build/'project_description.json'
+        try:
+            description=json.loads(metadata.read_text())
+        except (OSError,ValueError):
+            description={}
         with self.process_lock:
-            if self.process and self.process.poll() is None:return {'state':'starting_or_running'}
-            qemu=Path(os.environ.get('ABVX_QEMU',str(self.project/'build/emulator-probe/velxio/qemu-pocket')))
-            rom=Path(os.environ.get('ABVX_QEMU_ROM_DIR',str(self.project/'build/emulator-probe/velxio')))
-            if not qemu.is_file() or not (rom/'esp32s3_rev0_rom.bin').is_file():
-                raise LinkError('CAPABILITY_UNAVAILABLE','Set up the existing emulator first; QEMU/ROM are not downloaded here')
+            owned=self.process is not None and self.process.poll() is None
+            failed=self.process is not None and not owned
+            live=bool(owned and self.board_directory and (self.board_directory/'frame.ppm').is_file())
+            candidate = self.candidate if owned else None
+            if candidate:
+                meta = firmware.pair(candidate, verify=False)
+                description = dict(version=meta['version'],sha256=meta['media'][firmware.APP])
+        return dict(candidate=candidate, available=ready, ready=live, owned=owned, failed=failed, embedded=self.embedded,
+                    version=description.get('version') or description.get('project_version',''),
+                    digest=description.get('sha256',''), virtualSD=self.library is not None,
+                    media=bool(os.environ.get('ABVX_EMULATOR_SD_IMAGE') or
+                               (self.library and virtual_library.current(self.library))))
+
+    def accept_candidate(self, key):
+        with self.process_lock:
+            if (not key or self.candidate != key or not self.process
+                    or self.process.poll() is not None):
+                raise ValueError('Start this version in Emulator first')
+            firmware.accept(key,self.board_directory)
+
+    def start_cardputer(self, candidate=None):
+        with self.process_lock:
+            if self.process and self.process.poll() is None:
+                if candidate and candidate!=self.candidate:
+                    raise ValueError('Stop the current emulator before testing a different build')
+                return {'state':'starting_or_running'}
+            if self.refreshing():
+                raise LinkError('BUSY','Wait for the virtual SD update')
+            qemu,rom,build=self.board_config()
+            if candidate is not None:
+                if not self.library:
+                    raise ValueError('Install the local media profile first')
+                firmware.pair(candidate)
+                build = firmware.HOME/candidate/'media'
+            if not qemu.is_file() or not (rom/'esp32s3_rev0_rom.bin').is_file() or not (build/'flasher_args.json').is_file():
+                raise LinkError('CAPABILITY_UNAVAILABLE','Local emulator setup required. See docs/EMULATOR.md.')
             try:
                 self.proxy('state')
+                if candidate:
+                    raise ValueError('Another emulator is running')
                 return {'state':'already_running','owned':False}
             except LinkError:pass
             work=Path(tempfile.mkdtemp(prefix='pocket-studio-',dir='/tmp'))
             self.board_directory=work/'board'
-            build=Path(os.environ.get('ABVX_EMULATOR_BUILD',str(self.project/'build'))).resolve()
-            arguments=[sys.executable,str(self.project/'tools/emulator/run.py'),
+            arguments=[sys.executable,str(self.runtime/'tools/emulator/run.py'),
                 '--qemu',str(qemu),'--rom-dir',str(rom),'--build',str(build),
                 '--output',str(work/'board')]
+            if self.embedded and 'ABVX_EMULATOR_BUILD' not in os.environ:
+                arguments+=['--voice-image',str(self.runtime/'blank.bin')]
+            card = self.library and virtual_library.current(self.library)
+            if card:
+                arguments+=['--sd-image',str(card/'sd.img'),'--media-root',str(card/'sd')]
             if os.environ.get('ABVX_EMULATOR_SD_IMAGE'):
                 arguments+=['--sd-image',os.environ['ABVX_EMULATOR_SD_IMAGE']]
             if os.environ.get('ABVX_EMULATOR_MEDIA_ROOT'):
                 arguments+=['--media-root',os.environ['ABVX_EMULATOR_MEDIA_ROOT']]
             with (work/'launcher.log').open('wb') as log:
                 self.process=subprocess.Popen(arguments,stdout=log,stderr=log)
+            self.candidate = candidate
             return {'state':'starting','owned':True}
 
     def stop_cardputer(self):
@@ -157,7 +233,10 @@ class PlaudRoutes:
                 self.process.terminate()
                 try:self.process.wait(timeout=8)
                 except subprocess.TimeoutExpired:self.process.kill();self.process.wait()
+            if self.library and self.board_directory:
+                (self.board_directory/'sd.img').unlink(missing_ok=True)
             self.process=None
+            self.candidate=None
             return {'state':'stopped_owned_process','external_process_untouched':True}
 
     def import_virtual_notes(self, sid):

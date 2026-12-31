@@ -46,6 +46,20 @@ with tempfile.TemporaryDirectory() as directory:
         try:
             status, html = request("/")
             assert status == 200 and b"simpleCompanion" in html and b"__ABVX_TOKEN__" not in html
+            assert b'openBoard' in html and b'/deck.css' in html
+            assert request("/deck.css")[0] == 200
+            code, page = request("/emulator/")
+            assert code == 200 and b'__ABVX_TOKEN__' not in page and b'/studio/device.js' in page
+            assert b'virtualSD' in html
+            assert request("/api/virtual-sd", b"{}")[0] == 403
+            assert request("/api/virtual-sd", b"{}", token=app.STATE.token)[0] == 400
+            base_api = "/api/plaud/cardputer/"
+            assert request(base_api+"info")[0] == 403
+            assert request(base_api+"start", b"{}")[0] == 403
+            assert request(base_api+"stop", b"{}")[0] == 403
+            code, payload = request(base_api+"info", token=app.STATE.token)
+            assert code==200 and not json.loads(payload)["owned"]
+            assert app.PLAUD.process is None
             status, data = request("/api/status")
             data = json.loads(data)
             assert status == 200 and not data["ready_import"] and not data["ready_build"]
@@ -59,6 +73,11 @@ with tempfile.TemporaryDirectory() as directory:
             _, data = request("/api/status")
             data = json.loads(data)
             assert data["ready_import"] and data["sd"]["music"] == 1 and data["sd"]["books"] == 1
+            assert request("/api/wifi/link",b"{}")[0]==403
+            assert request("/api/wifi/preview",b"{}")[0]==403
+            for endpoint in ("/api/wifi/apply","/api/wifi/ota","/api/firmware/test","/api/firmware/accept","/api/flash"):
+                assert request(endpoint, b"{}")[0] == 403
+                assert request(endpoint, b"{}",app.STATE.token)[0] == 400
             assert request("/api/build", b"{}")[0] == 403
             assert request("/api/build", b"{}", "wrong-token")[0] == 403
             status, data = request("/api/build", b"{}", app.STATE.token)

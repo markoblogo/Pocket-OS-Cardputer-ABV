@@ -18,3 +18,11 @@ plaud_ui/plaud-wordmark.png
 plaud_ui/BRANDING.md
 mac/PlaudMic.swift
 virtual_card.py
+companion_ui/emulator.html
+companion_ui/deck.css
+virtual_library.py
+emulator/prepare_media.py
+emulator/fat_image_build.py
+firmware_versions.py
+wifi_sync.py
+wifi_books.py

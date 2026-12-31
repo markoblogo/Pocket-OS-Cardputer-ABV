@@ -1,4 +1,9 @@
-# Project status: 0.3.0-rc6
+# Project status · RC7
+
+[RC7](RELEASE_0.3.0-rc7.md) adds selective wireless book sync. The new book catalog protocol still needs a physical retest. The release USB build uses the factory layout. The private
+dual-slot profile has separate [update instructions](WIRELESS_ADV.md).
+See [field evidence](HARDWARE_ACCEPTANCE.md) for the distinction between
+tested development builds and these new binaries.
 
 ## VIDEO release candidate — 2026-12-13
 
@@ -48,19 +53,34 @@ Files, Transfer, Games and optional TONFELD control. DOOM LITE is the integrated
 original raycaster, not the original Doom engine. Media stays local; AI services
 are optional host tools. [Roadmap](ROADMAP.md).
 
-GPS remains paused after zero UART bytes on the tested CAP despite an I2C
+GPS is outside the active release gates and remains paused after zero UART bytes on the tested CAP despite an I2C
 expander response. No outdoor fix or sports accuracy is claimed. PyBot and
 ESP32-AI remain research donors after Reader device verification; neither is an
 adopted on-device AI runtime. See [PyBot](PYBOT_DONOR.md) and
 [ESP32-AI](ESP32_AI_DONOR.md).
+
+The owner tested a short [USTM-1](USTM_POC.md) exchange on ADV. The
+[private OTA1 build](WIRELESS_ADV.md) adds HOME and DIRECT, Wi-Fi updates,
+automatic discovery, larger input and shared offline speech. The owner
+confirmed speech in Pocket AI, Notes and Reader. Manual HOME sync completed
+for notes, Voice and clock. Discovery and PIN-free Preview passed on the saved ADV after restart
+and after leaving and rejoining HOME. The owner also confirmed larger Wi-Fi
+labels and PIN-free reconnection on hardware. Two earlier handshake resets remain
+unexplained. OTA staging was confirmed separately. The default release build remains separate.
+
+[NoModem](NOMODEM_DONOR.md) is a research donor for Radio Lab after Transfer
+Wi-Fi stabilizes. LTE reception on Cardputer ADV remains untested.
 
 Host checks, firmware compilation, emulator behaviour, owner observations and
 public CI/assets are separate evidence. rc6 remains a **pre-release**. Voice
 Wi-Fi/ASR quality, power-cut recovery, endurance and the new Reader paths still
 need their physical checks. M5Burner/stable publication is a separate gate.
 
-The next small steps are Reader device acceptance and the real-device media
-filming plan. Emulator footage is labelled as emulation; it cannot prove SD,
+Post-rc6 local development combines Companion, Emulator and PLAUD Studio
+in one Mac window. The private media profile supports virtual SD updates
+from all three local source folders. Local firmware pairs support emulator testing before a separate ADV update.
+The physical update still needs hardware acceptance. Wireless TXT, Voice and time sync passed synthetic loopback tests. Physical AP checks are pending.
+Reader device acceptance and real-device filming remain separate. Emulator footage is labelled as emulation; it cannot prove SD,
 GNSS, speaker quality, charging or electrical behaviour.
 
 ## PLAUD Link

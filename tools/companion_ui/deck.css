@@ -1,0 +1,145 @@
+/* Compact desktop controls based on the TONFELD player. */
+:root{color-scheme:dark;--green:#00ff00;--light:#b9f6b9;--line:#393939;--muted:#aaa;--text:#ddd;--acid:var(--green);font:12px/1.35 "Courier New",monospace;background:#151515;color:#ddd}
+*{box-sizing:border-box}
+body{margin:0;background:#171717;color:#ddd;font:inherit;min-height:100vh}
+[hidden]{display:none!important}
+button,.btn,.drop,.mode,select,input,textarea,.key{font:inherit;color:#ddd;background:linear-gradient(#444,#222);border:1px solid #555;border-radius:2px;box-shadow:inset 0 1px #ffffff0a;cursor:pointer;padding:4px 9px;min-height:25px;text-decoration:none}
+button,.btn,.mode,.drop,.key{font:600 10px/1.3 -apple-system,BlinkMacSystemFont,sans-serif;letter-spacing:.35px;text-transform:uppercase;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
+button:enabled:hover,.mode:hover,.drop:not(.locked):hover,.key:hover{color:white;border-color:#aaa;background:linear-gradient(#535353,#333)}
+button:active,.mode[aria-current],.mode:active,.key:active{color:var(--green);border-color:#646464;background:#101110;box-shadow:inset 1px 2px 6px black}
+button:disabled,.locked{color:#999;background:#252525;border-color:#414141;cursor:default}
+.primary:enabled,.action{color:var(--light)}
+button:focus-visible,a:focus-visible,summary:focus-visible,.drop:focus-within,input:focus-visible,select:focus-visible{outline:2px solid #91df91;outline-offset:1px}
+select,input:not([type=checkbox]),textarea{background:#101010;color:#d4efd4;cursor:auto;border-color:#494949}
+select{cursor:pointer}
+input{accent-color:#00ef00}
+h1,h2,h3,p{margin:0}
+.bar,.controls,.actions,.videoRow,.rack,.signals,.rowActions{display:flex;align-items:center;gap:5px}
+.bar{background:#333;border-bottom:1px solid #454545;padding:5px 8px;flex-wrap:wrap}
+.brand{font:1000 15px/1 -apple-system,BlinkMacSystemFont,Arial,sans-serif;letter-spacing:-.7px;color:#e8e5de;text-transform:uppercase;margin-right:6px;white-space:nowrap}
+.bar .mode{font: bold 11px "Courier New",monospace;border-radius:0;padding:3px 8px;min-height:22px;background:#171a17;color:var(--light)}
+.bar .mode[aria-current]{color:var(--green);border-color:#719471}
+.end{margin-left:auto}
+.led{display:inline-block;width:8px;height:8px;border-radius:50%;background:#666;box-shadow:inset 0 0 3px #111;vertical-align:1px}
+.on .led{background:#0f0;box-shadow:0 0 6px #00ff0088}
+.plate{background:linear-gradient(#292929,#080808);border-bottom:1px solid #454545;padding:9px}
+.lcd{background:#000;border:1px solid #444;color:var(--green);box-shadow:inset 1px 2px 5px #000}
+.muted,small{color:#bbb;font-size:12px}
+.controls{flex-wrap:wrap;background:#202020;padding:7px 8px;border-block:1px solid #393939}
+#status,#error{font-size:11px;overflow-wrap:anywhere;padding:4px 9px;color:var(--green)}
+#error{color:#ffc480}
+#error:empty{display:none}
+body.home> :not(#simpleCompanion,dialog,#toast){display:none!important}
+#simpleCompanion{border:1px solid #3c3c3e;min-height:100vh;background:#171717}
+.home :is(#simpleRefresh button,.rowActions button,.rowActions .drop,#virtualSD,#showLog){
+ width:72px;min-width:72px;height:23px;min-height:23px;padding:0 2px;gap:3px;
+ font:600 10px/12px system-ui;letter-spacing:0
+}
+/* TONFELD compact transport controls */
+.home :is(button,.drop,.mode){
+ border:1px solid #49534b;border-radius:2px;color:#d9e3da;
+ background:linear-gradient(#3d463f,#1e231f);box-shadow:inset 0 1px #ffffff18
+}
+.home :is(button:enabled,.drop:not(.locked),a.mode):hover{color:#9aff95;border-color:#76aa70}
+.home :is(button:enabled:active,button[aria-expanded=true],.drop:not(.locked):active,.mode[aria-current]){
+ background:#123215;color:#9aff95;border-color:#76aa70;box-shadow:inset 0 1px 3px #000
+}
+.home :is(button:disabled,.drop.locked){background:#252725;color:#a0a6a0;border-color:#3e423e;box-shadow:none}
+.home .rowActions b{font-weight:inherit}
+.home .actionIcon{width:13px;height:13px;flex:none;stroke:currentColor;fill:none;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}
+#simpleRefresh svg{width:16px;height:16px}
+.home .controls,.home .bar{padding-right:8px}
+.rack{gap:12px}
+#panelMark{width:125px;height:69px;flex:none;display:grid;place-items:center}
+#panelMark svg{width:108px;display:block}
+.readout{flex:1;min-width:0}
+.signals{gap:15px;justify-content:flex-end;color:#bbb;font-size:11px}
+#simpleConnectionTitle{font-size:16px;line-height:1.2;color:var(--green);font-weight:normal;overflow-wrap:anywhere}
+#simpleConnectionHelp{margin:4px 0;color:#bbb}
+#simpleConnectionHelp,.readout small{font-size:11px}
+.space{height:5px;overflow:hidden;background:#2c2c2c;margin-top:8px;border-radius:1px}
+.space i{display:block;width:0;height:100%;background:#0f0;box-shadow:0 0 6px #00ff0055}
+#simpleJob{color:#b9f6b9;overflow-wrap:anywhere;flex:1}
+#simpleJob.warn,.danger:enabled{color:#ffb283}
+.strip{background:#2b2b2b;border-block:1px solid #393939;padding:4px 10px;font-size:10px;color:#b9b9b9;letter-spacing:1px;font-weight:bold;text-transform:uppercase}
+.channel{display:grid;align-items:center;grid-template-columns:26px 116px 1fr auto;gap:6px;padding:7px 8px;border-bottom:1px solid #333;position:relative;background:linear-gradient(#212121,#191919)}
+.channel:hover{background:#252825}
+.channel h2,#simpleExtra h2{color:#ebebeb;font:600 13px -apple-system,BlinkMacSystemFont,sans-serif}
+.channel .index{color:#9bca9b;font-size:12px}
+.channel small{color:#aaa;overflow-wrap:anywhere}
+.drop{position:relative}
+.drop span{display:none}
+.drop input{position:absolute;width:1px;height:1px;opacity:0}
+.drop.drag{border-color:#0f0;background:#162816}
+.progress{display:none;position:absolute;bottom:0;left:0;width:100%;height:3px;background:#111}
+.progress.show{display:block}
+.progress i{display:block;height:100%;background:#0f0}
+details{border-bottom:1px solid #393939;background:#202020}
+summary{padding:7px 11px;color:#ccc;cursor:pointer;font-size:11px;text-transform:uppercase;letter-spacing:.5px}
+summary:hover,details[open] summary{color:#b9f6b9}
+.videoRow,.actions{gap:6px;flex-wrap:wrap}
+#videoFolders:not([open]){padding:0;border:0}
+#videoFolders{padding:8px 10px;background:#131513;border-bottom:1px solid #444}
+#videoFiles{max-height:160px;overflow:auto;margin:8px 0;padding:6px;overflow-wrap:anywhere}
+#videoFiles label{display:block;cursor:pointer}
+#videoResult{font-size:11px;color:#b9f6b9}
+#videoName{width:148px}
+#simpleExtra{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:0 10px 10px}
+#simpleExtra p{color:#aaa;margin:4px 0 8px;font-size:11px}
+#simpleExtra .tag{float:right;color:#aaa}
+#simpleExtra .card{position:relative}
+#terminal{background:#050505;color:#b9f6b9;max-height:165px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:9px;font-size:11px}
+#toast{display:none;position:fixed;bottom:10px;right:10px;background:#111;border:1px solid #7d917d;padding:8px 12px;color:#c9ffc9;max-width:90%;overflow-wrap:anywhere;z-index:5}
+#toast.show{display:block}
+#toast.bad{color:#ffbd9d}
+dialog{background:linear-gradient(#333,#111);border:1px solid #646464;max-width:min(440px,93%);color:white;padding:16px}
+dialog::backdrop{background:#0009}
+dialog p,dialog .actions{margin-top:10px}
+#simpleIntentResult{max-height:170px;overflow:auto;color:var(--light);overflow-wrap:anywhere;white-space:pre-wrap;margin:8px 0}
+#simpleIntentResult:empty{display:none}
+#simpleConfirm h2{font-size:15px}
+body.board{height:100vh;min-height:0;display:flex;flex-direction:column;background:#111}
+.viewport{container-type:size;flex:1;display:grid;place-items:center;min-height:0;background:#20272d;position:relative}
+.board #device{width:min(100cqw,160cqh);height:auto;aspect-ratio:8/5;position:absolute;touch-action:none}
+.board .viewport>div{max-width:90%;text-align:center;z-index:1}
+.board #status{background:#000}
+.board #state{font-size:11px;color:var(--light)}
+.board .controls{justify-content:center}
+.board .controls button{min-width:32px}
+@media(max-width:680px){
+ #panelMark{width:84px;height:56px}#panelMark svg{width:78px}
+ .channel{grid-template-columns:20px 85px 1fr auto;padding:6px 8px;gap:4px}
+ .channel small{font-size:10px}.signals{gap:8px}
+ .brand{font-size:13px}.bar .mode{padding:3px 5px}
+ #simpleExtra{grid-template-columns:1fr}
+}
+@media(max-width:525px){.channel small,#panelMark{display:none}.channel{grid-template-columns:20px 1fr auto}.bar .brand{width:100%;padding:4px 0}}
+body[data-studio]{max-width:none;padding:0 10px 10px;background:#141414;font:12px "Courier New",monospace}
+body[data-studio] .bar{margin:0 -10px 6px;justify-content:flex-start}
+body[data-studio] .panel{border:1px solid #444;border-radius:0;background:linear-gradient(#292929,#171717);padding:9px}
+body[data-studio] .panel h2{color:#b9f6b9;font-size:12px}
+body[data-studio] :is(button,.link){border-radius:2px;min-height:24px;padding:4px 8px;background:linear-gradient(#444,#222);border:1px solid #555;color:#ddd;font-size:11px}
+body[data-studio] :is(button,.link):hover{color:white;border-color:#aaa}
+body[data-studio] :is(.link.active,[aria-current=page],button[aria-pressed=true]){background:#111;color:#0f0}
+body[data-studio] .studio{border:1px solid #454545}
+body[data-studio] .toolbar{padding:5px 0}
+#firmware .actions{margin-top:5px}
+#firmware select{min-width:0;flex:1;font:11px monospace}
+#firmware #fwHint{margin:5px 0;color:var(--light)}
+#simpleExtra{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
+@media(max-width:680px){#simpleExtra{grid-template-columns:minmax(0,1fr)}}
+#wifiDialog{width:min(390px,94vw);max-height:92vh;overflow:auto;padding:12px}
+#wifiDialog .actions{margin-top:0}
+#wifiStatus{color:var(--light)}
+#wifiRows{display:grid;grid-template-columns:1fr auto;margin:8px 0;align-items:center}
+#wifiRows label{display:flex;align-items:center;gap:6px;min-height:27px;grid-column:1}
+#wifiRows label:has(:disabled){color:#aaa}
+#wifiRows details{padding:4px;max-width:145px;overflow-wrap:anywhere;font-size:10px}
+#wifiRows summary{cursor:pointer;color:var(--light)}
+#wifiRows small{grid-column:1/-1;color:#ffc480;overflow-wrap:anywhere}
+#wifiLink{margin:8px 0;color:#ffca8a}
+#wifiLink.ready{color:var(--light)}
+#linkEvents{font-size:10px;line-height:1.45;max-height:90px;white-space:pre-wrap;overflow:auto}
+#wifiRows label.wifiBook{grid-column:1/-1;overflow-wrap:anywhere;line-height:1.35;padding:5px 0;border-bottom:1px solid #444}
+#wifiRows label.wifiBook input{flex:none}
+#wifiRows:has(.wifiBook){max-height:40vh;overflow:auto;grid-template-columns:minmax(0,1fr)}

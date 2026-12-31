@@ -1,6 +1,8 @@
 idf_component_register(
     SRCS
         "main.cpp"
+        "speech/synth.cpp"
+        "narration.cpp"
         "video_player.cpp"
         "emulator_media.cpp"
         "games_app.cpp"
@@ -28,6 +30,8 @@ idf_component_register(
         esp_driver_gpio
         esp_event
         esp_http_server
+        esp_https_server
+        app_update
         esp_http_client
         esp_netif
         esp_wifi
@@ -38,4 +42,16 @@ idf_component_register(
 )
 if(POCKET_EMULATOR_MEDIA)
     target_compile_definitions(${COMPONENT_LIB} PRIVATE POCKET_EMULATOR_MEDIA=1)
+endif()
+if(POCKET_USTM)
+    target_sources(${COMPONENT_LIB} PRIVATE
+        ustm/pocket_ai.cpp ustm/vendor/calcseek_engine.c ustm/vendor/calcseek_weights.c)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE POCKET_USTM=1)
+endif()
+if(POCKET_WIRELESS)
+    if(NOT CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE OR NOT CONFIG_ESP_HTTPS_SERVER_ENABLE OR NOT CONFIG_PARTITION_TABLE_CUSTOM_FILENAME STREQUAL "partitions_ota.csv")
+        message(FATAL_ERROR "Use the OTA profile with rollback and HTTPS")
+    endif()
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE POCKET_WIRELESS=1)
+    target_sources(${COMPONENT_LIB} PRIVATE wireless.cpp home_setup.cpp home_pair.cpp)
 endif()

@@ -1,5 +1,7 @@
 # ABVx Release Audit
 
+See the [RC7 audit and open risks](docs/RELEASE_0.3.0-rc7.md#audit-and-verification).
+
 Historical baseline and safeguards. For rc5 see [status](docs/PROJECT_STATUS.md) and [data safety](docs/DATA_SAFETY.md). Previous [rc4 audit](docs/AUDIT_2026-12-04.md); physical observations belong only in
 [hardware acceptance](docs/HARDWARE_ACCEPTANCE.md).
 

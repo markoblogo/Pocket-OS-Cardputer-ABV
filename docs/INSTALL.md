@@ -1,11 +1,19 @@
-# Install 0.3.0-rc6 (Cardputer ADV only)
+# Install 0.3.0-rc7 (Cardputer ADV only)
 
 This is a release candidate: host checks and ESP-IDF build are not a hardware
 acceptance certificate. Do not flash an original Cardputer with this ADV build.
 
+## Identify the partition layout before flashing
+
+**Already using OTA1, HOME or Wi-Fi firmware updates?** Stop here and use
+[Companion Wi-Fi update](WIRELESS_ADV.md#wi-fi-update). The USB files below
+replace the bootloader and partition table and target a single factory slot.
+Never use them on a dual-slot device. If unsure, verify the layout before
+writing. There is no general-purpose OTA migration installer in this kit.
+
 ## Preserve existing data first
 
-For firmware with `/api/voice/list`, use Companion SYNC VOICE and check the job
+For firmware with `/api/voice/list`, use Companion Voice → Mac and check the job
 succeeded. Companion Flash repeats this verification before flashing.
 
 For older firmware without Voice export, preserve a raw flash backup before
@@ -22,15 +30,15 @@ Keep this private backup outside the repository. Readback may reset the device.
 If readback fails, stop before flashing. Do not use erase_flash. Restore only a
 backup from this same device, with its matching original partition layout.
 
-## Flash the candidate
+## Flash the factory-layout candidate
 
-Download the release files and verify `SHA256SUMS.txt` in their directory:
+Download the release files and verify `SHA256SUMS.txt` alongside all listed files, including FIRMWARE-NOTICES.txt:
 
 ```sh
 shasum -a 256 -c SHA256SUMS.txt
 ```
 
-Install ESP-IDF 5.4.4 for a development build, or use its esptool environment for
+Use ESP-IDF 5.4.x (local 5.4.2, CI 5.4.4) for a development build, or use its esptool environment for
 the downloaded binaries. List ports safely under zsh:
 
 ```sh
@@ -51,7 +59,7 @@ when installing over existing user data. The partition table keeps the existing
 
 Press BtnRst once without holding BtnG0 after flashing if the screen stays blank:
 USB flashing can leave a manually entered download mode active. Confirm About
-shows 0.3.0-rc6 and follow SMOKE_TEST.md. A truly blank Voice
+shows 0.3.0-rc7 and follow SMOKE_TEST.md. A truly blank Voice
 partition initializes automatically. A damaged non-empty one stays unformatted.
 
 ## First use

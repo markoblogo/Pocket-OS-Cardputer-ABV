@@ -14,7 +14,7 @@ def package(root: Path, output: Path) -> Path:
                         (root / "CMakeLists.txt").read_text()).group(1)
     runtime = [line for line in (root / "tools/companion_runtime_files.txt").read_text().splitlines()
                if line and not line.startswith("#")]
-    files = ["LICENSE", "docs/COMPANION_DESKTOP.md", "docs/VOICE_TO_TEXT.md",
+    files = ["LICENSE", "docs/COMPANION_DESKTOP.md", "docs/WIRELESS_ADV.md", "tools/home_usb.py", "docs/VOICE_TO_TEXT.md",
              "docs/DATA_SAFETY.md", "docs/VIDEO.md", "docs/EMULATOR_MEDIA.md", "docs/PLAUD_LINK.md", "docs/THIRD_PARTY_NOTICES.md",
              "tools/install_companion_app.zsh",
              "tools/companion_runtime_files.txt", "tools/mac/Companion.swift",

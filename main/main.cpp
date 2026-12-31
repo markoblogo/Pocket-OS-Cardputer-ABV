@@ -1,6 +1,13 @@
+#ifdef POCKET_WIRELESS
+#include "wireless.h"
+#include "home_setup.h"
+#include "home_pair.h"
+#include <atomic>
+#endif
 #include "video_player.h"
 #include "library_page.h"
 #include "reader_state.h"
+#include "narration.h"
 #include "note_store.h"
 #include <M5Unified.hpp>
 #include <algorithm>
@@ -46,9 +53,13 @@
 #include "assets/abvx_splash.h"
 #include "games_app.h"
 #include "plaud_app.h"
+#ifdef POCKET_USTM
+#include "ustm/pocket_ai.h"
+#endif
 #include "gnss_service.h"
 #include "journey_service.h"
 #include "reader_catalog.h"
+#include "book_publish.h"
 #include "lib/adafruit_tca8418/Adafruit_TCA8418.h"
 #include "transfer_security.h"
 
@@ -62,6 +73,7 @@ constexpr const char* MOUNT_POINT = "/sdcard";
 constexpr const char* MUSIC_DIR = "/sdcard/music";
 constexpr const char* MUSIC_INDEX_FILE = "/sdcard/music/INDEX.TXT";
 constexpr const char* BOOKS_DIR = "/sdcard/books";
+constexpr const char* BOOKS_PREVIOUS = "/sdcard/books/ABVXIDX.BAK";
 constexpr const char* BOOKS_INDEX_FILE = "/sdcard/books/BOOKS.IDX";
 constexpr const char* NOTES_DIR = "/sdcard/notes";
 constexpr const char* ACTIVITIES_DIR = "/sdcard/activities";
@@ -124,6 +136,7 @@ bool spi_ready = false;
 bool sd_ready = false;
 httpd_handle_t connection_httpd = nullptr;
 esp_netif_t* connection_ap_netif = nullptr;
+
 bool connection_stack_ready = false;
 bool connection_wifi_on = false;
 bool connection_http_on = false;
@@ -132,6 +145,9 @@ int connection_req_count = 0;
 char connection_last_endpoint[32] = "-";
 char connection_last_error[64] = "none";
 char connection_ap_password[16] = {};
+char connection_ssid[24] = {};
+volatile int connection_station = 0; // 0 waiting, 1 associated, negative disconnect reason
+bool connection_show_cast = false;
 volatile bool connection_upload_active = false;
 volatile int connection_upload_done = 0;
 volatile int connection_upload_total = 0;
@@ -158,7 +174,11 @@ bool settings_cast_editing = false;
 bool settings_cast_edit_host = false;
 std::string settings_cast_edit_buffer;
 
-enum class ConnectionUploadOp { None, Begin, Chunk, Finish, Abort };
+enum class ConnectionUploadOp { None, Begin, Chunk, Finish, Abort, Inspect };
+std::string connection_pending_digest;
+std::string pending_book_base, upload_book_base;
+uint64_t connection_free_bytes = 0;
+bool connection_sd_available = false;
 SemaphoreHandle_t connection_upload_mutex = nullptr;
 SemaphoreHandle_t connection_upload_complete = nullptr;
 ConnectionUploadOp connection_pending_op = ConnectionUploadOp::None;
@@ -181,8 +201,12 @@ uint32_t connection_upload_last_activity_ms = 0;
 
 LGFX_Sprite canvas(&M5.Display);
 
-enum class Screen { Launcher, Dashboard, MusicList, MusicInfo, MusicPlaying, ReaderList, ReaderView, ReaderSpeed, NotesList, NotesView, NotesEdit, NotesDeleteConfirm, RecorderList, RecorderRecording, RecorderPlaying, RecorderDeleteConfirm, TimeApp, FilesList, FilesInfo, FilesDeleteConfirm, Randomizer, HabitsList, HabitsStats, HabitsManage, HabitsEdit, HabitsDisableConfirm, Settings, Connections, InboxList, InboxDetail, GnssLab, Running, Plaud, Games, Message, VideoList, VideoPlaying, BootVideo };
+enum class Screen { Launcher, Dashboard, MusicList, MusicInfo, MusicPlaying, ReaderList, ReaderView, ReaderSpeed, NotesList, NotesView, NotesEdit, NotesDeleteConfirm, RecorderList, RecorderRecording, RecorderPlaying, RecorderDeleteConfirm, TimeApp, FilesList, FilesInfo, FilesDeleteConfirm, Randomizer, HabitsList, HabitsStats, HabitsManage, HabitsEdit, HabitsDisableConfirm, Settings, Connections, InboxList, InboxDetail, GnssLab, Running, Plaud, Games, Message, VideoList, VideoPlaying, BootVideo, PocketAI };
+#ifdef POCKET_USTM
+constexpr int LAUNCHER_APP_COUNT = 16;
+#else
 constexpr int LAUNCHER_APP_COUNT = 15;
+#endif
 enum class Key { None, Up, Down, Left, Right, Ok, Back, Home, One, Two, Backspace };
 enum class VolumeMode { Mute = 0, Mid = 1, Loud = 2 };
 enum class SpeedMode { OneWord = 0, TwoWords = 1, Line = 2 };
@@ -1450,6 +1474,7 @@ void scanBooks()
     if (books.empty() && book_page.number) { book_page = {}; scanBooks(); return; }
     std::sort(books.begin(), books.end(), [](const auto& a, const auto& b) { return strcasecmp(a.c_str(), b.c_str()) < 0; });
     book_labels.clear();
+    book_publish::recover(BOOKS_INDEX_FILE, BOOKS_PREVIOUS);
     FILE* index = fopen(BOOKS_INDEX_FILE, "rb");
     if (index) {
         char line[1024];
@@ -4174,6 +4199,17 @@ void openLauncherApp(int index)
         screen = Screen::Plaud;
         blockInput(250);
     }
+#ifdef POCKET_USTM
+    else if (index == 15) {
+        if (connection_httpd || connection_upload_active || playing || journey.active()) {
+            showMessage("POCKET AI", "Stop Transfer / audio / Journey");
+            return;
+        }
+        if (!pocket_ai::enter()) { showMessage("POCKET AI", "Not enough RAM"); return; }
+        screen = Screen::PocketAI;
+        blockInput(250);
+    }
+#endif
     else if (index == 14) {
         if (connection_httpd || connection_upload_active) { showMessage("VIDEO", "Stop Transfer"); return; }
         if (playing || journey.active()) { showMessage("VIDEO", "Stop audio / Journey"); return; }
@@ -4316,7 +4352,11 @@ void drawCyberAccent()
 
 void drawLauncher()
 {
-    static const char* labels[] = {"[#] LISTEN", "[=] READ", "[+] WRITE", "[o] VOICE", "[~] TIME", "[*] FILES", "[?] DECIDE", "[x] ROUTINES", "[%] SETTINGS", "[~] TRANSFER", "[>] INBOX", "[^] JOURNEY", "[P] PLAUD", "[G] GAMES", "[>] VIDEO"};
+    static const char* labels[] = {"[#] LISTEN", "[=] READ", "[+] WRITE", "[o] VOICE", "[~] TIME", "[*] FILES", "[?] DECIDE", "[x] ROUTINES", "[%] SETTINGS", "[~] TRANSFER", "[>] INBOX", "[^] JOURNEY", "[P] PLAUD", "[G] GAMES", "[>] VIDEO"
+#ifdef POCKET_USTM
+        , "[A] POCKET AI"
+#endif
+    };
     constexpr int launcher_count = sizeof(labels) / sizeof(labels[0]);
     static_assert(launcher_count == LAUNCHER_APP_COUNT, "Launcher count must match navigation");
     canvas.fillScreen(uiBg());
@@ -4327,7 +4367,7 @@ void drawLauncher()
     canvas.println("ABVx OS");
     canvas.setTextSize(1);
     canvas.setTextColor(uiDim(), uiBg());
-    canvas.setCursor(74, 12);
+    canvas.setCursor(104, 12);
     canvas.printf("%d/%d", launcher_index + 1, launcher_count);
     drawBatteryWidget(166, 8);
     canvas.setTextSize(2);
@@ -5069,6 +5109,137 @@ void drawTextLineSmart(int x, int y, const std::string& text)
     }
 }
 
+// The main loop alone owns Reader offsets, file access and drawing. The
+// worker gets one copied word, never a pointer into a page or note.
+struct ReadAloud {
+    bool active = false;
+    bool highlighted = false;
+    bool spokeOnPage = false;
+    int row = 0;
+    size_t cursor = 0;
+    int column = 0;
+    int width = 0;
+    const char* message = nullptr;
+};
+ReadAloud voice;
+
+uint8_t voiceVolume()
+{
+    if (playing || music_autostart_pending || rec_play_file || rec_save_pending ||
+        volume_mode == VolumeMode::Mute || sound_mode == SoundMode::Off) return 0;
+    return volume_mode == VolumeMode::Loud ? 255 : soundVolume();
+}
+
+void stopReadAloud(const char* message = nullptr)
+{
+    if (voice.active) narration::stop();
+    voice = {};
+    voice.message = message;
+    dirty = true;
+}
+
+void toggleReadAloud()
+{
+    if (voice.active) return stopReadAloud();
+    if (!voiceVolume()) return stopReadAloud("Audio busy or muted");
+    voice = {};
+    voice.active = true;
+    if (reader_streaming) reader_stream_status.clear();
+    dirty = true;
+}
+
+void advanceVoicePage()
+{
+    voice.row = 0;
+    voice.cursor = 0;
+    voice.spokeOnPage = false;
+    if (reader_streaming) {
+        if (reader_stream_line_offsets.size() <= READER_LINES_PER_PAGE)
+            return stopReadAloud();
+        // Keep automatic reading of a large book bounded in SRAM.
+        constexpr size_t keep = 256 - READER_LINES_PER_PAGE;
+        if (reader_stream_history.size() > keep)
+            reader_stream_history.erase(reader_stream_history.begin(), reader_stream_history.end() - keep);
+        if (!readerStreamMoveForward(READER_LINES_PER_PAGE) || !reader_stream_status.empty())
+            return stopReadAloud("Read failed");
+    } else {
+        const int next = reader_scroll + READER_LINES_PER_PAGE;
+        if (next >= static_cast<int>(reader_lines.size()))
+            return stopReadAloud();
+        reader_scroll = clampReaderLine(next);
+        voice.row = next - reader_scroll; // short final page overlaps previous rows
+    }
+    if (screen == Screen::ReaderView) saveReaderBookmark();
+    dirty = true;
+}
+
+void updateReadAloud()
+{
+    if (!voice.active) return;
+    if ((screen != Screen::ReaderView && screen != Screen::NotesView) || !voiceVolume())
+        return stopReadAloud();
+    const auto state = narration::state();
+    if (state == narration::State::Failed) return stopReadAloud("Voice failed");
+    if (state == narration::State::Preparing) return;
+    if (state == narration::State::Playing) {
+        if (!voice.highlighted) {
+            voice.highlighted = true;
+            dirty = true;
+        }
+        return;
+    }
+    if (voice.highlighted) {
+        voice.highlighted = false;
+        dirty = true;
+    }
+    const auto& lines = reader_streaming ? reader_stream_lines : reader_lines;
+    const int first = reader_streaming ? 0 : reader_scroll;
+    // At most one page per iteration, including blank pages.
+    for (; voice.row < READER_LINES_PER_PAGE && first + voice.row < int(lines.size()); ++voice.row) {
+        const auto& line = lines[first + voice.row];
+        while (voice.cursor < line.size()) {
+            const size_t from = line.find_first_not_of(' ', voice.cursor);
+            if (from == std::string::npos) break;
+            const size_t end = std::min(line.find(' ', from), line.size());
+            voice.cursor = end;
+            // Both Reader wrappers cap a row at 17 UTF-8 characters.
+            // Preserve smart punctuation for the synth's own tokenizer.
+            char word[17 * 4 + 1]{};
+            if (end - from >= sizeof(word)) return stopReadAloud("Word too long");
+            line.copy(word, end - from, from);
+            bool readable = false;
+            voice.column = voice.width = 0;
+            for (size_t i = 0; i < end; ) {
+                const unsigned char c = line[i];
+                if (i < from) ++voice.column;
+                else {
+                    ++voice.width;
+                    if (c && c < 128 && (std::isalnum(c) || std::strchr("%+&@", c))) readable = true;
+                }
+                i += utf8CharLen(c);
+            }
+            if (!readable) continue;
+            if (!narration::speak(word, voiceVolume(), true)) return stopReadAloud("Voice unavailable");
+            voice.spokeOnPage = true;
+            return;
+        }
+        voice.cursor = 0;
+    }
+    // Do not race to the end of an unsupported book and move its bookmark.
+    if (!voice.spokeOnPage) {
+        for (int i = first; i < first + READER_LINES_PER_PAGE && i < int(lines.size()); ++i)
+            if (lines[i].find_first_not_of(' ') != std::string::npos)
+                return stopReadAloud("No English text");
+    }
+    advanceVoicePage();
+}
+
+void drawVoiceHighlight()
+{
+    if (voice.highlighted)
+        canvas.fillRect(8 + voice.column * 12, 39 + voice.row * 24, voice.width * 12, 3, uiAccent());
+}
+
 void drawNotesView()
 {
     canvas.fillScreen(uiBg());
@@ -5089,10 +5260,12 @@ void drawNotesView()
             drawTextLineSmart(8, 22 + row * 24, reader_lines[idx]);
         }
     }
+    drawVoiceHighlight();
     canvas.setTextSize(1);
     canvas.setTextColor(uiDim(), uiBg());
     canvas.setCursor(8, 122);
-    canvas.print("UP/DN LINE L/R PAGE 1 EDIT GO LIST");
+    canvas.print(voice.message ? voice.message : voice.active ? "V Stop   L/R Page   GO List" :
+                      "V Voice U/D Line L/R Page 1 Edit GO");
     canvas.pushSprite(0, 0);
 }
 
@@ -5383,11 +5556,13 @@ void drawReaderView()
             drawTextLineSmart(8, 22 + row * 24, reader_lines[idx]);
         }
     }
+    drawVoiceHighlight();
     canvas.setTextSize(1);
     canvas.setTextColor(uiDim(), uiBg());
     canvas.setCursor(8, 122);
     if (!reader_stream_status.empty()) canvas.printf("%.36s", reader_stream_status.c_str());
-    else canvas.print("UP/DN LINE L/R PAGE 1 SPD GO LIST");
+    else canvas.print(voice.message ? voice.message : voice.active ? "V Stop   L/R Page   GO List" :
+                      "V Voice U/D Line L/R Page 1 Speed GO");
     canvas.pushSprite(0, 0);
 }
 
@@ -5883,8 +6058,8 @@ void drawSettings()
     }
     canvas.setCursor(8, 112);
     int level = batteryPercent();
-    if (level >= 0) canvas.printf("BAT %d%%%s PASS %s", level, battery_charge_likely ? "+" : "", connection_ap_password);
-    else canvas.printf("BAT -- V%d PASS %s", battery_last_mv, connection_ap_password);
+    if (level >= 0) canvas.printf("BAT %d%%%s", level, battery_charge_likely ? "+" : "");
+    else canvas.printf("BAT -- V%d", battery_last_mv);
     canvas.setCursor(8, 122);
     if (settings_cast_editing) canvas.print("OK SAVE    BS DELETE    GO BACK");
     else canvas.print("OK OPEN/CHANGE       GO BACK");
@@ -6247,7 +6422,8 @@ bool uploadPathAllowed(const std::string& api_path, std::string* parent_api, std
         snprintf(err, err_len, "root only");
         return false;
     }
-    if (!isSafe83Name(*filename)) {
+    if (!isSafe83Name(*filename) || !strcasecmp(filename->c_str(), "ABVXIDX.BAK") ||
+        !strcasecmp(filename->c_str(), "ABVXIDX.TXN") || !strcasecmp(filename->c_str(), "ABVXUP.TMP")) {
         snprintf(err, err_len, "use 8.3 name");
         return false;
     }
@@ -6428,8 +6604,45 @@ esp_err_t connectionCastPrevHandler(httpd_req_t* req)
     return connectionCastActionHandler(req, "/api/cast/prev", "prev", "/cast/prev");
 }
 
+// The main loop reads back at most 4 KiB per iteration. A heartbeat
+// extends the HTTP wait only while verification actually progresses.
+struct UploadCheck {
+    FILE* file = nullptr;
+    mbedtls_sha256_context ctx{};
+    size_t read = 0;
+    void reset() {
+        if (file) fclose(file);
+        file = nullptr;
+        mbedtls_sha256_free(&ctx);
+        read = 0;
+    }
+    int step(const std::string& path, size_t total, const std::string& expected) {
+        if (!file) {
+            file = fopen(path.c_str(), "rb");
+            mbedtls_sha256_init(&ctx);
+            if (!file || mbedtls_sha256_starts(&ctx, 0) != 0) return -1;
+        }
+        uint8_t buf[512], hash[32];
+        for (int i = 0; i < 8 && read < total; ++i) {
+            const size_t count = std::min(sizeof(buf), total - read);
+            if (fread(buf, 1, count, file) != count || mbedtls_sha256_update(&ctx, buf, count) != 0)
+                return -1;
+            read += count;
+        }
+        if (read < total) return 0;
+        if (fgetc(file) != EOF || ferror(file) || mbedtls_sha256_finish(&ctx, hash) != 0) return -1;
+        char hex[65] = {};
+        for (size_t i = 0; i < 32; ++i) snprintf(hex + i*2, 3, "%02x", hash[i]);
+        return expected == hex ? 1 : -1;
+    }
+} upload_check;
+
+bool cancel_upload = false;
+
 void cleanupUploadSession(bool remove_partial)
 {
+    upload_check.reset();
+    cancel_upload = false;
     if (connection_upload_file) {
         fflush(connection_upload_file);
         fclose(connection_upload_file);
@@ -6489,14 +6702,21 @@ bool queueUploadOp(ConnectionUploadOp op, const char* endpoint, uint32_t timeout
     xSemaphoreGive(connection_upload_mutex);
     connection_dirty = true;
     dirty = true;
-    if (xSemaphoreTake(connection_upload_complete, pdMS_TO_TICKS(timeout_ms)) != pdTRUE) {
-        connection_pending_error = "timeout";
-        setConnectionStatus(endpoint, "timeout");
-        return false;
-    }
-    if (xSemaphoreTake(connection_upload_mutex, pdMS_TO_TICKS(1000)) != pdTRUE) {
-        connection_pending_error = "result busy";
-        return false;
+    for (;;) {
+        const bool signaled = xSemaphoreTake(connection_upload_complete, pdMS_TO_TICKS(timeout_ms)) == pdTRUE;
+        xSemaphoreTake(connection_upload_mutex, portMAX_DELAY);
+        if (connection_pending_done) break;
+        if (!signaled) {
+            // Cancel before the HTTP task can reuse the pending arguments.
+            // Only the main loop may close or unlink the staged file.
+            cancel_upload = true;
+            connection_pending_op = ConnectionUploadOp::None;
+            connection_pending_error = "timeout";
+            xSemaphoreGive(connection_upload_mutex);
+            setConnectionStatus(endpoint, "timeout");
+            return false;
+        }
+        xSemaphoreGive(connection_upload_mutex);
     }
     const bool ok = connection_pending_ok;
     connection_pending_op = ConnectionUploadOp::None;
@@ -6505,9 +6725,12 @@ bool queueUploadOp(ConnectionUploadOp op, const char* endpoint, uint32_t timeout
     return ok;
 }
 
+bool transferDigest(const std::string& path, char* hex, size_t* size);
+
 void processConnectionUploadOps()
 {
     if (!connection_upload_mutex || xSemaphoreTake(connection_upload_mutex, 0) != pdTRUE) return;
+    if (cancel_upload) cleanupUploadSession(true);
     ConnectionUploadOp op = connection_pending_op;
     if (op == ConnectionUploadOp::None || connection_pending_done) {
         if (connection_upload_session && connection_upload_last_activity_ms &&
@@ -6521,8 +6744,14 @@ void processConnectionUploadOps()
     bool ok = true;
     std::string err;
 
-    if (op == ConnectionUploadOp::Begin) {
+    if (op == ConnectionUploadOp::Inspect) {
+        uint64_t total = 0;
+        connection_sd_available = sdUsage(&total, &connection_free_bytes) && total >= connection_free_bytes;
+        if (connection_sd_available && !book_publish::recover(BOOKS_INDEX_FILE, BOOKS_PREVIOUS))
+            connection_sd_available = false;
+    } else if (op == ConnectionUploadOp::Begin) {
         cleanupUploadSession(true);
+        upload_book_base = pending_book_base;
         char path_err[64] = {};
         std::string stored_api;
         std::string original_name;
@@ -6537,7 +6766,15 @@ void processConnectionUploadOps()
             connection_pending_full_path = final_path;
             connection_pending_original_name = original_name;
             struct stat target = {};
-            if (stat(connection_pending_full_path.c_str(), &target) == 0) {
+            if (!upload_book_base.empty()) {
+                char current[65] = {};
+                size_t bytes = 0;
+                if (stored_api != "/books/BOOKS.IDX" || connection_pending_total > 1024*1024 ||
+                    !transferDigest(BOOKS_INDEX_FILE, current, &bytes) || upload_book_base != current) {
+                    ok = false;
+                    err = "catalog changed";
+                }
+            } else if (stat(connection_pending_full_path.c_str(), &target) == 0 || errno != ENOENT) {
                 ok = false;
                 err = "exists";
             }
@@ -6595,6 +6832,7 @@ void processConnectionUploadOps()
         }
     } else if (op == ConnectionUploadOp::Finish) {
         if (!connection_upload_session || connection_upload_path != connection_pending_api_path ||
+            static_cast<size_t>(connection_upload_total) != connection_pending_total ||
             static_cast<size_t>(connection_upload_done) != connection_pending_total) {
             ok = false;
             err = "size mismatch";
@@ -6624,7 +6862,31 @@ void processConnectionUploadOps()
                 err = "size mismatch";
             }
         }
-        if (ok && rename(connection_upload_part_path.c_str(), connection_upload_final_path.c_str()) != 0) {
+        if (ok && !connection_pending_digest.empty()) {
+            const int result = upload_check.step(connection_upload_part_path, connection_pending_total,
+                                                 connection_pending_digest);
+            if (result == 0) {
+                connection_upload_last_activity_ms = M5.millis();
+                xSemaphoreGive(connection_upload_complete);
+                xSemaphoreGive(connection_upload_mutex);
+                return;
+            }
+            upload_check.reset();
+            if (result < 0) {
+                ok = false;
+                err = "sha256 mismatch";
+            }
+        }
+        if (ok && !upload_book_base.empty()) {
+            char current[65] = {};
+            size_t bytes = 0;
+            if (connection_pending_digest.empty() || connection_upload_path != "/books/BOOKS.IDX" ||
+                !transferDigest(BOOKS_INDEX_FILE, current, &bytes) || upload_book_base != current ||
+                !book_publish::replace(BOOKS_INDEX_FILE, BOOKS_PREVIOUS, connection_upload_part_path.c_str())) {
+                ok = false;
+                err = "catalog publish failed";
+            }
+        } else if (ok && rename(connection_upload_part_path.c_str(), connection_upload_final_path.c_str()) != 0) {
             ok = false;
             err = "rename ";
             err += std::strerror(errno);
@@ -6799,12 +7061,23 @@ esp_err_t connectionStatusHandler(httpd_req_t* req)
     time_offset = connection_time_last_offset_min;
     portEXIT_CRITICAL(&connection_time_mux);
     const char* time_state = time_pending ? "PENDING" : (time_applied ? "APPLIED" : "NONE");
-    char body[640];
+    char storage[96] = {};
+    size_t inspect = 0;
+    if (getQueryUint(req, "storage", &inspect) && inspect == 1 && !connection_upload_session &&
+        queueUploadOp(ConnectionUploadOp::Inspect, "/api/status")) {
+        uint8_t mac[6] = {};
+        esp_efuse_mac_get_default(mac);
+        snprintf(storage, sizeof(storage),
+                 "device_id=%02x%02x%02x%02x%02x%02x\nsha256=1\nbooks=1\nfree=%lld\n",
+                 mac[0], mac[1], mac[2], mac[3], mac[4], mac[5],
+                 connection_sd_available ? static_cast<long long>(connection_free_bytes) : -1LL);
+    }
+    char body[736];
     snprintf(body, sizeof(body),
-             "OK STATUS\nap=%s\nhttp=%s\nreq=%d\nlast=%s\nerr=%s\nupload=%s\npath=%s\ndone=%d\ntotal=%d\n"
+             "OK STATUS\n%sap=%s\nhttp=%s\nreq=%d\nlast=%s\nerr=%s\nupload=%s\npath=%s\ndone=%d\ntotal=%d\n"
              "time=%s\nepoch=%llu\noffset=%d\nclock=%lu\n"
              "cast=%s:%u\ncast_trace=%s|%s|%u|%ums|%d\ncast_retries=%lu\n",
-             connection_wifi_on ? "ON" : "OFF",
+             storage, connection_wifi_on ? "ON" : "OFF",
              connection_http_on ? "ON" : "OFF",
              connection_req_count,
              connection_last_endpoint, connection_last_error,
@@ -6838,6 +7111,9 @@ esp_err_t connectionListHandler(httpd_req_t* req)
     DIR* dir = nullptr;
     if (api_path != "/") {
         dir = opendir(full_path.c_str());
+        if (!dir && errno == ENOENT && (api_path == "/books" || api_path == "/notes")) {
+            return httpd_resp_sendstr(req, api_path == "/books" ? "OK LIST /books\nEND\n" : "OK LIST /notes\nEND\n");
+        }
         if (!dir) {
             snprintf(err, sizeof(err), "open %s", std::strerror(errno));
             sendHttpError(req, "/api/list", err, HTTPD_500_INTERNAL_SERVER_ERROR);
@@ -6903,7 +7179,7 @@ bool voiceNameValid(const std::string& name)
     return true;
 }
 
-bool voiceDigest(const std::string& path, char* hex, size_t* size)
+bool transferDigest(const std::string& path, char* hex, size_t* size)
 {
     FILE* file = fopen(path.c_str(), "rb");
     if (!file) return false;
@@ -6944,7 +7220,7 @@ esp_err_t connectionVoiceListHandler(httpd_req_t* req)
         const std::string name = entry->d_name;
         if (!voiceNameValid(name)) continue;
         char hash[65] = {}; size_t size = 0;
-        if (!voiceDigest(std::string(VOICE_STORE_DIR) + "/" + name, hash, &size)) { ok = false; break; }
+        if (!transferDigest(std::string(VOICE_STORE_DIR) + "/" + name, hash, &size)) { ok = false; break; }
         snprintf(line, sizeof(line), "%s{\"name\":\"%s\",\"size\":%u,\"sha256\":\"%s\"}", first ? "" : ",", name.c_str(), unsigned(size), hash);
         if (httpd_resp_sendstr_chunk(req, line) != ESP_OK) { ok = false; break; }
         first = false;
@@ -6998,6 +7274,16 @@ esp_err_t connectionDownloadHandler(httpd_req_t* req)
     if (stat(full_path.c_str(), &st) != 0 || S_ISDIR(st.st_mode)) {
         sendHttpError(req, "/api/download", "not file", HTTPD_404_NOT_FOUND);
         return ESP_OK;
+    }
+    size_t digest_only = 0;
+    if (getQueryUint(req, "digest", &digest_only) && digest_only == 1 && api_path.rfind("/books/", 0) == 0) {
+        char hex[65] = {};
+        size_t bytes = 0;
+        if (!transferDigest(full_path, hex, &bytes) || bytes != static_cast<size_t>(st.st_size)) {
+            sendHttpError(req, "/api/download", "digest failed", HTTPD_500_INTERNAL_SERVER_ERROR);
+            return ESP_OK;
+        }
+        return httpd_resp_sendstr(req, hex);
     }
     FILE* f = fopen(full_path.c_str(), "rb");
     if (!f) {
@@ -7196,11 +7482,13 @@ esp_err_t connectionUploadBeginHandler(httpd_req_t* req)
         sendHttpError(req, endpoint, "bad size");
         return ESP_OK;
     }
+    char base[66] = {};
+    pending_book_base = getQueryValue(req, "base", base, sizeof(base)) ? base : "";
     connection_pending_api_path = api_path;
     connection_pending_full_path.clear();
     connection_pending_original_name.clear();
     connection_pending_total = total;
-    if (!queueUploadOp(ConnectionUploadOp::Begin, endpoint)) {
+    if (!queueUploadOp(ConnectionUploadOp::Begin, endpoint, pending_book_base.empty() ? 15000 : 90000)) {
         sendHttpError(req, endpoint, connection_pending_error.empty() ? "begin failed" : connection_pending_error.c_str(), HTTPD_500_INTERNAL_SERVER_ERROR);
         return ESP_OK;
     }
@@ -7221,7 +7509,7 @@ esp_err_t connectionUploadChunkHandler(httpd_req_t* req)
         sendHttpError(req, endpoint, "missing args");
         return ESP_OK;
     }
-    if (req->content_len <= 0 || static_cast<size_t>(req->content_len) > MAX_UPLOAD_CHUNK_BYTES ||
+    if (req->content_len <= 0 || static_cast<size_t>(req->content_len) > (api_path.rfind("/books/", 0) == 0 ? 4096 : MAX_UPLOAD_CHUNK_BYTES) ||
         total == 0 || total > MAX_UPLOAD_BYTES || offset + static_cast<size_t>(req->content_len) > total) {
         sendHttpError(req, endpoint, "bad chunk");
         return ESP_OK;
@@ -7230,8 +7518,7 @@ esp_err_t connectionUploadChunkHandler(httpd_req_t* req)
     std::vector<uint8_t> recv_buf(req->content_len);
     int remaining = req->content_len;
     connection_upload_active = true;
-    connection_upload_done = static_cast<int>(offset);
-    connection_upload_total = static_cast<int>(total);
+    // The main loop owns the acknowledged offset and original total.
     setConnectionStatus(endpoint, "chunk recv");
     bool ok = true;
     int pos = 0;
@@ -7269,10 +7556,17 @@ esp_err_t connectionUploadChunkHandler(httpd_req_t* req)
     return httpd_resp_sendstr(req, reply);
 }
 
-esp_err_t connectionUploadFinishHandler(httpd_req_t* req)
+esp_err_t finishConnectionUpload(httpd_req_t* req, bool verified)
 {
     ++connection_req_count;
-    const char* endpoint = "/api/upload-finish";
+    const char* endpoint = verified ? "/api/upload-verified" : "/api/upload-finish";
+    char digest[66] = {};
+    if (verified && (!getQueryValue(req, "sha256", digest, sizeof(digest)) ||
+                     std::strlen(digest) != 64 || std::strspn(digest, "0123456789abcdef") != 64)) {
+        sendHttpError(req, endpoint, "invalid sha256");
+        return ESP_OK;
+    }
+    connection_pending_digest = digest;
     std::string api_path;
     size_t total = 0;
     if (!getRequestPath(req, &api_path, nullptr) || !getQueryUint(req, "size", &total)) {
@@ -7281,7 +7575,7 @@ esp_err_t connectionUploadFinishHandler(httpd_req_t* req)
     }
     connection_pending_api_path = api_path;
     connection_pending_total = total;
-    if (!queueUploadOp(ConnectionUploadOp::Finish, endpoint)) {
+    if (!queueUploadOp(ConnectionUploadOp::Finish, endpoint, api_path == "/books/BOOKS.IDX" ? 90000 : 15000)) {
         sendHttpError(req, endpoint, connection_pending_error.empty() ? "finish failed" : connection_pending_error.c_str(), HTTPD_500_INTERNAL_SERVER_ERROR);
         return ESP_OK;
     }
@@ -7289,6 +7583,9 @@ esp_err_t connectionUploadFinishHandler(httpd_req_t* req)
     httpd_resp_set_type(req, "text/plain");
     return httpd_resp_sendstr(req, "OK FINISH\n");
 }
+
+esp_err_t connectionUploadFinishHandler(httpd_req_t* req) { return finishConnectionUpload(req, false); }
+esp_err_t connectionUploadVerifiedHandler(httpd_req_t* req) { return finishConnectionUpload(req, true); }
 
 esp_err_t connectionUploadAbortHandler(httpd_req_t* req)
 {
@@ -7309,15 +7606,69 @@ esp_err_t connectionUploadAbortHandler(httpd_req_t* req)
     return httpd_resp_sendstr(req, "OK ABORT\n");
 }
 
+#ifdef POCKET_WIRELESS
+esp_netif_t* station_netif = nullptr;
+std::atomic<bool> station_enabled{false};
+std::atomic<uint32_t> retry_at{0};
+std::atomic<unsigned> retries{0};
+bool ensureConnectionStack(char*, size_t);
+int home_row=0, home_saved=0;
+uint32_t home_scroll_start=0;
+#ifdef POCKET_EMULATOR_MEDIA
+// Read-only layout preview. No scan, stored profiles or network access.
+constexpr const char* demoNetworks[]={"Studio Home","Pocket Lab - Library Guest","Office","Workshop"};
+#endif
+void scanHome() {
+    home_row=0;
+    home_scroll_start=M5.millis();
+#ifdef POCKET_EMULATOR_MEDIA
+    wireless::mode=wireless::Mode::List;
+    return;
+#endif
+    canvas.fillScreen(uiBg());
+    canvas.setTextColor(uiFg(),uiBg());
+    canvas.setTextSize(2);
+    canvas.setCursor(8,52);
+    canvas.print("Scanning 2.4 GHz");
+    canvas.pushSprite(0,0);
+    char err[64]{};
+    setupwifi::scan(ensureConnectionStack(err,sizeof(err)));
+    blockInput(200);
+}
+void homeEvent(void*, esp_event_base_t, int32_t, void*) {
+    if (!station_enabled.load()) return;
+    connection_station=1;
+    retry_at.store(0);
+    retries.store(0);
+    connection_dirty=true;
+}
+#endif
+void transferStationEvent(void*, esp_event_base_t, int32_t event, void* data)
+{
+#ifdef POCKET_WIRELESS
+    if (station_enabled.load()) {
+        if (event==WIFI_EVENT_STA_START) esp_wifi_connect();
+        if (event==WIFI_EVENT_STA_DISCONNECTED && data) {
+            connection_station=-int(static_cast<wifi_event_sta_disconnected_t*>(data)->reason);
+            unsigned n=retries.fetch_add(1);
+            retry_at.store(M5.millis()+(1000u << std::min(n,4u)));
+            connection_dirty=true;
+        }
+        return;
+    }
+#endif
+    if (event == WIFI_EVENT_AP_STACONNECTED) connection_station = 1;
+    else if (event == WIFI_EVENT_AP_STADISCONNECTED && data)
+        connection_station = -static_cast<int>(static_cast<wifi_event_ap_stadisconnected_t*>(data)->reason);
+    else return;
+    connection_dirty = true;
+}
+
 bool ensureConnectionStack(char* err, size_t err_len)
 {
     if (connection_stack_ready) return true;
 
     esp_err_t rc = nvs_flash_init();
-    if (rc == ESP_ERR_NVS_NO_FREE_PAGES || rc == ESP_ERR_NVS_NEW_VERSION_FOUND) {
-        nvs_flash_erase();
-        rc = nvs_flash_init();
-    }
     if (rc != ESP_OK) {
         snprintf(err, err_len, "nvs %s", esp_err_to_name(rc));
         return false;
@@ -7346,10 +7697,34 @@ bool ensureConnectionStack(char* err, size_t err_len)
         snprintf(err, err_len, "wifi init %s", esp_err_to_name(rc));
         return false;
     }
+    rc = esp_wifi_set_storage(WIFI_STORAGE_RAM);
+    if (rc != ESP_OK) {
+        snprintf(err, err_len, "wifi storage %s", esp_err_to_name(rc));
+        return false;
+    }
+    rc = esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, transferStationEvent, nullptr);
+    if (rc != ESP_OK) {
+        snprintf(err, err_len, "wifi events %s", esp_err_to_name(rc));
+        return false;
+    }
+#ifdef POCKET_WIRELESS
+    station_netif = esp_netif_create_default_wifi_sta();
+    if (!station_netif || esp_event_handler_register(IP_EVENT,IP_EVENT_STA_GOT_IP,homeEvent,nullptr)!=ESP_OK) {
+        snprintf(err,err_len,"station init");
+        return false;
+    }
+#endif
     connection_stack_ready = true;
     return true;
 }
 
+void closeTransferServer() {
+#ifdef POCKET_WIRELESS
+    wireless::stop(connection_httpd);
+#else
+    httpd_stop(connection_httpd);
+#endif
+}
 bool startConnectionHttp(char* err, size_t err_len)
 {
     if (connection_httpd) return true;
@@ -7359,7 +7734,12 @@ bool startConnectionHttp(char* err, size_t err_len)
     // Default ESP-IDF HTTP server handler limit is too small for cast endpoints
     // plus staged upload handlers.
     config.max_uri_handlers = 24;
+#ifdef POCKET_WIRELESS
+    config.stack_size=8192;
+    esp_err_t rc = wireless::serve(&connection_httpd,config);
+#else
     esp_err_t rc = httpd_start(&connection_httpd, &config);
+#endif
     if (rc != ESP_OK) {
         snprintf(err, err_len, "http %s", esp_err_to_name(rc));
         connection_httpd = nullptr;
@@ -7370,11 +7750,16 @@ bool startConnectionHttp(char* err, size_t err_len)
         httpd_uri_t route = {};
         route.uri = uri;
         route.method = method;
+#ifdef POCKET_WIRELESS
+        route.handler = wireless::gate;
+        route.user_ctx = reinterpret_cast<void*>(handler);
+#else
         route.handler = handler;
+#endif
         esp_err_t reg_rc = httpd_register_uri_handler(connection_httpd, &route);
         if (reg_rc != ESP_OK) {
             snprintf(err, err_len, "route %s %s", uri, esp_err_to_name(reg_rc));
-            httpd_stop(connection_httpd);
+            closeTransferServer();
             connection_httpd = nullptr;
             connection_http_on = false;
             return false;
@@ -7398,11 +7783,22 @@ bool startConnectionHttp(char* err, size_t err_len)
     if (!reg("/api/upload-begin", HTTP_POST, connectionUploadBeginHandler)) return false;
     if (!reg("/api/upload-chunk", HTTP_POST, connectionUploadChunkHandler)) return false;
     if (!reg("/api/upload-finish", HTTP_POST, connectionUploadFinishHandler)) return false;
+    if (!reg("/api/upload-verified", HTTP_POST, connectionUploadVerifiedHandler)) return false;
     if (!reg("/api/upload-abort", HTTP_POST, connectionUploadAbortHandler)) return false;
     if (!reg("/api/cast/status", HTTP_GET, connectionCastStatusHandler)) return false;
     if (!reg("/api/cast/play", HTTP_POST, connectionCastPlayHandler)) return false;
     if (!reg("/api/cast/next", HTTP_POST, connectionCastNextHandler)) return false;
     if (!reg("/api/cast/prev", HTTP_POST, connectionCastPrevHandler)) return false;
+#if defined(POCKET_WIRELESS) && !defined(POCKET_EMULATOR_MEDIA)
+    if (wireless::home() && !reg("/api/pair",HTTP_POST,pairing::pair)) return false;
+    if (!reg("/api/ota",HTTP_POST,[](httpd_req_t* req)->esp_err_t {
+        if (connection_upload_session || connection_upload_active) {
+            httpd_resp_send_err(req,HTTPD_400_BAD_REQUEST,"Finish upload first");
+            return ESP_FAIL;
+        }
+        return wireless::receive(req);
+    })) return false;
+#endif
     connection_http_on = true;
     return true;
 }
@@ -7423,9 +7819,30 @@ bool startConnections(char* err, size_t err_len)
     }
 
     wifi_config_t ap_config = {};
-    const char* ssid = "ABVX-Cardputer";
-    // A stopped Transfer session must not retain the previous admission secret.
-    if (!generateTransferPassword(connection_ap_password, sizeof(connection_ap_password), esp_random())) {
+    // A cached WPA2 key must not be reused for a different session.
+    connection_station = 0;
+    connection_req_count = 0;
+    connection_show_cast = false;
+    esp_err_t rc;
+#ifdef POCKET_WIRELESS
+    if (wireless::home()) {
+        memcpy(ap_config.sta.ssid,wireless::network,strlen(wireless::network));
+        memcpy(ap_config.sta.password,wireless::password,strlen(wireless::password));
+        ap_config.sta.threshold.authmode=WIFI_AUTH_WPA2_PSK;
+        ap_config.sta.sae_pwe_h2e=WPA3_SAE_PWE_BOTH;
+        rc=esp_wifi_set_mode(WIFI_MODE_STA);
+        if (rc==ESP_OK) rc=esp_wifi_set_config(WIFI_IF_STA,&ap_config);
+        if (rc!=ESP_OK) { snprintf(err,err_len,"HOME config"); return false; }
+        home_saved=0;
+        station_enabled.store(true);
+        retries.store(0);
+        retry_at.store(0);
+    } else
+#endif
+    {
+    const char* ssid = connection_ssid;
+    if (!generateTransferSSID(connection_ssid, sizeof(connection_ssid), esp_random()) ||
+        !generateTransferPassword(connection_ap_password, sizeof(connection_ap_password), esp_random())) {
         snprintf(err, err_len, "password alloc");
         return false;
     }
@@ -7437,7 +7854,7 @@ bool startConnections(char* err, size_t err_len)
     ap_config.ap.max_connection = 1;
     ap_config.ap.authmode = WIFI_AUTH_WPA2_PSK;
 
-    esp_err_t rc = esp_wifi_set_mode(WIFI_MODE_AP);
+    rc = esp_wifi_set_mode(WIFI_MODE_AP);
     if (rc != ESP_OK) {
         snprintf(err, err_len, "mode %s", esp_err_to_name(rc));
         return false;
@@ -7447,13 +7864,21 @@ bool startConnections(char* err, size_t err_len)
         snprintf(err, err_len, "config %s", esp_err_to_name(rc));
         return false;
     }
+    }
     rc = esp_wifi_start();
     if (rc != ESP_OK) {
         snprintf(err, err_len, "start %s", esp_err_to_name(rc));
         return false;
     }
     connection_wifi_on = true;
-    if (!startConnectionHttp(err, err_len)) return false;
+#ifdef POCKET_WIRELESS
+    if (wireless::home()) esp_wifi_set_ps(WIFI_PS_NONE);
+#endif
+    if (!startConnectionHttp(err, err_len)) {
+        esp_wifi_stop();
+        connection_wifi_on = false;
+        return false;
+    }
     setConnectionStatus("started", "none");
     return true;
 }
@@ -7471,14 +7896,27 @@ void stopConnections()
         xSemaphoreGive(connection_upload_mutex);
     }
     if (connection_httpd) {
-        httpd_stop(connection_httpd);
+        closeTransferServer();
         connection_httpd = nullptr;
     }
     connection_http_on = false;
+#ifdef POCKET_WIRELESS
+    station_enabled.store(false);
+    retry_at.store(0);
+    wireless::cancel();
+    if (wireless::home()) {
+        wifi_config_t empty{};
+        esp_wifi_disconnect();
+        esp_wifi_set_config(WIFI_IF_STA,&empty);
+    }
+    wireless::clearCredentials();
+#endif
     if (connection_wifi_on) {
         esp_wifi_stop();
     }
     connection_wifi_on = false;
+    connection_ap_password[0] = 0;
+    connection_ssid[0] = 0;
     setConnectionStatus("stopped", "none");
 }
 
@@ -7489,42 +7927,181 @@ void drawConnections()
     canvas.setTextSize(2);
     canvas.setTextColor(uiFg(), uiBg());
     canvas.setCursor(8, 8);
+#ifdef POCKET_WIRELESS
+    if (wireless::receiving() || wireless::staged()) {
+        canvas.print("WI-FI UPDATE");
+        canvas.setCursor(8,40);
+        if (wireless::receiving()) {
+            canvas.printf("Receiving %d%%",wireless::progress());
+            canvas.setCursor(8,80);
+            canvas.print("Keep power on");
+        } else {
+            canvas.printf("%.12s",wireless::digest());
+            canvas.setTextSize(1);
+            canvas.setCursor(8,72);
+            canvas.print("Match code with Companion first");
+            canvas.setCursor(8,104);
+            canvas.print("ENTER Install             GO Cancel");
+        }
+        canvas.pushSprite(0,0);
+        return;
+    }
+    if (wireless::home()) {
+        canvas.print(home_saved<0?"HOME / Not saved":home_saved>0?"HOME / Saved":"HOME / Wi-Fi");
+        esp_netif_ip_info_t ip{};
+        canvas.setCursor(8,32);
+        if (connection_station==1 && esp_netif_get_ip_info(station_netif,&ip)==ESP_OK)
+            canvas.printf(IPSTR,IP2STR(&ip.ip));
+        else if (connection_station<0) canvas.printf("Retry / %d",-connection_station);
+        else canvas.print("Connecting...");
+        canvas.setCursor(8,57);
+        canvas.printf("ID %s",wireless::fingerprint);
+        canvas.setCursor(8,82);
+        canvas.printf("PIN %s",wireless::pin);
+        canvas.setTextSize(1);
+        canvas.setCursor(8,116);
+        canvas.print("Companion > Wi-Fi > Home    GO Stop");
+        canvas.pushSprite(0,0);
+        return;
+    }
+    using wireless::Mode;
+    if (wireless::mode==Mode::List) {
+#ifdef POCKET_EMULATOR_MEDIA
+        const int n=sizeof(demoNetworks)/sizeof(*demoNetworks);
+        const bool saved=true;
+        canvas.print("HOME / DEMO");
+#else
+        const int n=setupwifi::count();
+        const bool saved=setupwifi::saved();
+        canvas.print("HOME / 2.4 GHz");
+#endif
+        canvas.setCursor(176,8);
+        canvas.printf("%2d/%d",n?home_row+1:0,n);
+        const int top=std::max(0,std::min(home_row-1,n-3));
+        for (int i=top;i<n && i<top+3;++i) {
+            const bool selected=i==home_row;
+            const int y=29+22*(i-top);
+            if (selected) canvas.fillRect(4,y,232,21,uiFg());
+            canvas.setTextColor(selected?uiBg():uiFg(),selected?uiFg():uiBg());
+            canvas.setCursor(7,y+3);
+#ifdef POCKET_EMULATOR_MEDIA
+            const char* ssid=demoNetworks[i];
+#else
+            const char* ssid=setupwifi::name(i);
+#endif
+            // Keep the original SSID bytes for connection. Only render safe glyphs.
+            char label[33]{};
+            for (size_t j=0;j<32 && ssid[j];++j)
+                label[j]=ssid[j]>=32 && ssid[j]<127?ssid[j]:'?';
+            canvas.print(i==0 && saved?"*":" ");
+            if (selected && strlen(label)>17)
+                canvas.print(reader_catalog::marquee(label,17,M5.millis()-home_scroll_start).c_str());
+            else if (strlen(label)>17) canvas.printf("%.14s...",label);
+            else canvas.print(label);
+        }
+        canvas.setTextColor(uiFg(),uiBg());
+        if (!n) { canvas.setCursor(8,48); canvas.print("No networks found"); }
+        canvas.setCursor(8,99);
+#ifdef POCKET_EMULATOR_MEDIA
+        canvas.print("Up/Down    GO Back");
+        canvas.setTextSize(1);
+        canvas.setCursor(8,121);
+        canvas.print("Sample networks / no radio");
+#else
+        canvas.print(n?"OK Join    GO Back":"R Scan    M Manual");
+        canvas.setTextSize(1);
+        canvas.setCursor(8,121);
+        canvas.print(saved && !home_row?"R Scan M Manual E Edit F Drop P Unlink":"R Scan   M Manual   P Unlink  GO Back");
+#endif
+        canvas.pushSprite(0,0);
+        return;
+    }
+    if (wireless::mode==Mode::Unlink || wireless::mode==Mode::Forget || wireless::mode==Mode::Usb || wireless::mode==Mode::Review) {
+        bool usb=wireless::mode==Mode::Usb, forget=wireless::mode==Mode::Forget;
+        canvas.print(wireless::mode==Mode::Unlink?"Unlink all Macs?":usb?"HOME / USB":forget?"Forget Wi-Fi + Mac?":"Join and save?");
+        canvas.setTextSize(1);
+        canvas.setCursor(8,48);
+        canvas.print(wireless::mode==Mode::Unlink?"Keep Wi-Fi and reset pairing":usb?"Waiting for Mac (2 min)":forget?setupwifi::name(0):wireless::network);
+        canvas.setCursor(8,80);
+        if (wireless::mode==Mode::Review) canvas.print("Replaces saved HOME on success");
+        canvas.setCursor(8,112);
+        canvas.print(usb?"GO Cancel":"ENTER Confirm           GO Cancel");
+        canvas.pushSprite(0,0);
+        return;
+    }
+    if (wireless::mode!=wireless::Mode::Direct) {
+        bool ssid=wireless::mode==wireless::Mode::Network;
+        canvas.print(ssid?"HOME / Network":"HOME / Password");
+        canvas.setCursor(8,46);
+        const char* value=ssid?wireless::network:wireless::password;
+        size_t length=strlen(value);
+        if (ssid) canvas.print(value+(length>17?length-17:0));
+        else for (size_t i=0;i<std::min(length,size_t(17));++i) canvas.print("*");
+        canvas.print("_");
+        canvas.setTextSize(1);
+        canvas.setCursor(8,84);
+        canvas.printf("%u / %s   WPA2+   2.4 GHz",unsigned(length),ssid?"32":"63 (min 8)");
+        canvas.setCursor(8,112);
+        canvas.print(ssid?"ENTER Next   DEL Edit      GO Cancel":"ENTER Join   DEL Edit      GO Cancel");
+        canvas.pushSprite(0,0);
+        return;
+    }
+#endif
     if (connection_wifi_on || connection_http_on) {
-        canvas.print("TRANSFER");
-        canvas.setTextColor(uiAccent(), uiBg());
-        canvas.setCursor(8, 32);
-        canvas.printf("AP %s", connection_wifi_on ? "ON" : "OFF");
-        canvas.setCursor(104, 32);
-        canvas.printf("HTTP %s", connection_http_on ? "ON" : "OFF");
+        const int station = connection_station;
+        canvas.setCursor(6, 4);
+        canvas.print(connection_show_cast ? "TRANSFER / CAST" : "TRANSFER");
+        canvas.setTextSize(1);
+        canvas.setCursor(156, 8);
+        if (station == 1) canvas.print(connection_req_count ? "HTTP ACTIVE" : "LINKED");
+        else if (station < 0) canvas.printf("DROP %d", -station);
+        else canvas.print("WAITING");
+        if (!connection_show_cast) {
+            canvas.setCursor(6, 26);
+            canvas.setTextSize(2);
+            canvas.print(connection_ssid);
+            canvas.setTextSize(1);
+            canvas.setCursor(6, 50);
+            canvas.print("PASSWORD  /  no spaces");
+            canvas.setTextColor(uiAccent(), uiBg());
+            canvas.setTextSize(3);
+            for (int i = 0; i < 3; ++i) {
+                canvas.setCursor(6 + 78 * i, 64);
+                canvas.printf("%.4s", connection_ap_password + 4 * i);
+            }
+        } else {
+            canvas.setCursor(6, 34);
+            canvas.printf("CAST %s:%u", cast_host, static_cast<unsigned int>(cast_port));
+            canvas.setCursor(6, 52);
+            canvas.printf("%s %u %.24s", cast_last_ok ? "OK" : "FAIL", cast_last_code, cast_last_error);
+            canvas.setCursor(6, 70);
+            canvas.printf("LAST %.32s", cast_last_path);
+        }
         canvas.setTextSize(1);
         canvas.setTextColor(uiFg(), uiBg());
-        canvas.setCursor(8, 58);
-        canvas.print("SSID ABVX-Cardputer");
-        canvas.setCursor(8, 70);
-        canvas.printf("PASS %s", connection_ap_password);
-        canvas.setCursor(8, 82);
-        canvas.print("URL  192.168.4.1");
-        canvas.setCursor(8, 94);
-        canvas.printf("CAST %s:%u", cast_host, static_cast<unsigned int>(cast_port));
-        canvas.setCursor(8, 104);
-        canvas.setTextColor(uiAccent(), uiBg());
-        canvas.printf("%s %u %s", cast_last_ok ? "OK" : "FAIL", cast_last_code, cast_last_error);
-        canvas.setTextColor(uiAccent(), uiBg());
-        canvas.setCursor(8, 114);
-        canvas.printf("LAST %s", cast_last_path);
-        canvas.setTextColor(uiDim(), uiBg());
-        canvas.setCursor(8, 122);
-        if (connection_upload_active) {
+        canvas.setCursor(6, 98);
+        if (connection_upload_active || connection_upload_session)
             canvas.printf("UPLOAD %d/%d", connection_upload_done, connection_upload_total);
-        } else {
-            canvas.print("STAGED UPLOAD READY");
-        }
-        canvas.setTextColor(uiDim(), uiBg());
-        canvas.setCursor(8, 126);
-        canvas.print("OK STATUS            GO STOP");
+        else if (station == -WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT || station == -WIFI_REASON_AUTH_FAIL)
+            canvas.print("CHECK PASSWORD / FORGET NETWORK");
+        else canvas.printf("192.168.4.1   HTTP %s   REQ %d", connection_http_on ? "ON" : "OFF", connection_req_count);
+        canvas.setCursor(6, 119);
+        canvas.print(connection_show_cast ? "OK PASSWORD                 GO STOP" : "OK CAST                     GO STOP");
         canvas.pushSprite(0, 0);
         return;
     }
+#ifdef POCKET_WIRELESS
+    canvas.print("TRANSFER");
+    canvas.setCursor(8,38);
+    canvas.print("ENTER  Direct");
+    canvas.setCursor(8,66);
+    canvas.print("H      Home");
+    canvas.setTextSize(1);
+    canvas.setCursor(8,97);
+    canvas.print(!strcmp(connection_last_endpoint,"start")?connection_last_error:"Home keeps your Mac online");
+    canvas.setCursor(8,116);
+    canvas.print("U  USB setup             GO Back");
+#else
     canvas.print("TRANSFER");
     canvas.setTextColor(uiAccent(), uiBg());
     canvas.setCursor(8, 36);
@@ -7533,7 +8110,7 @@ void drawConnections()
     canvas.setCursor(8, 62);
     canvas.print("OK START");
     canvas.setCursor(8, 84);
-    canvas.print("List/download files");
+    canvas.printf("%.18s", std::strcmp(connection_last_endpoint,"start")==0 ? connection_last_error : "List/download files");
         canvas.setTextSize(1);
         canvas.setTextColor(uiDim(), uiBg());
         canvas.setCursor(8, 106);
@@ -7542,6 +8119,7 @@ void drawConnections()
         canvas.print("CAST API READY");
         canvas.setCursor(8, 124);
         canvas.print("OK START         GO BACK");
+#endif
         canvas.pushSprite(0, 0);
 }
 
@@ -7731,6 +8309,9 @@ void drawIfDirty()
     else if (screen == Screen::GnssLab) drawGnssLab();
     else if (screen == Screen::Running) drawRunning();
     else if (screen == Screen::Games) games::draw(canvas, {uiBg(), uiFg(), uiDim(), uiAccent()});
+#ifdef POCKET_USTM
+    else if (screen == Screen::PocketAI) pocket_ai::draw(canvas, uiBg(), uiFg(), uiAccent());
+#endif
     else if (screen == Screen::Plaud) plaud::draw(canvas, {uiBg(), uiFg(), uiDim(), uiAccent()}, M5.millis());
     else drawMessage();
     dirty = false;
@@ -7783,7 +8364,9 @@ void updatePower()
         last_charge_frame_ms = now;
         dirty = true;
     }
-    if (reader_catalog::keepAwake(screen == Screen::ReaderSpeed, speed_paused)) {
+    if ((screen == Screen::Connections && connection_wifi_on) ||
+        voice.active || narration::state() != narration::State::Idle ||
+        reader_catalog::keepAwake(screen == Screen::ReaderSpeed, speed_paused)) {
         last_input_ms = now;
         if (display_off || display_dim) {
             setBrightnessNormal();
@@ -7998,8 +8581,12 @@ void handleKey(KeyEvent ev)
         return;
     }
     const bool has_shortcut_char = shortcutChar(ev) != 0;
-    if (ev.key == Key::None && !has_shortcut_char) return;
-    if (ev.key == Key::None &&
+    const bool voiceKey = (screen == Screen::ReaderView || screen == Screen::NotesView) &&
+                          shortcutChar(ev) == 'v';
+    const bool voiceTab = screen == Screen::PocketAI && ev.name && !strcmp(ev.name, "tab");
+    if (ev.key == Key::None && !has_shortcut_char && !voiceTab) return;
+    if (ev.key == Key::None && !voiceKey &&
+        screen != Screen::Connections &&
         screen != Screen::NotesEdit &&
         screen != Screen::HabitsEdit &&
         screen != Screen::HabitsList &&
@@ -8009,6 +8596,7 @@ void handleKey(KeyEvent ev)
         screen != Screen::Running &&
         screen != Screen::Games &&
         screen != Screen::Plaud &&
+        screen != Screen::PocketAI &&
         screen != Screen::MusicList &&
         screen != Screen::MusicInfo &&
         screen != Screen::MusicPlaying) return;
@@ -8029,6 +8617,26 @@ void handleKey(KeyEvent ev)
         }
         dirty = true;
         return;
+    }
+#ifdef POCKET_USTM
+    if (screen == Screen::PocketAI) {
+        if (ev.key == Key::Home || (ev.key == Key::Back && !has_shortcut_char)) {
+            pocket_ai::leave();
+            screen = Screen::Launcher;
+            blockInput(200);
+        } else if (voiceTab) pocket_ai::key('\t');
+        else if (ev.key == Key::Ok) pocket_ai::key('\n');
+        else if (ev.key == Key::Backspace) pocket_ai::key('\b');
+        else if (has_shortcut_char) pocket_ai::key(ev.name[0]);
+        dirty = true;
+        return;
+    }
+#endif
+    if (voiceKey) return toggleReadAloud();
+    if (screen == Screen::ReaderView || screen == Screen::NotesView) {
+        if (ev.key == Key::Up || ev.key == Key::Down || ev.key == Key::Left || ev.key == Key::Right ||
+            ev.key == Key::Home || ev.key == Key::Back || ev.key == Key::One)
+            stopReadAloud();
     }
     if (handleOneButtonCapture(ev)) return;
 
@@ -8910,10 +9518,9 @@ void handleKey(KeyEvent ev)
             } else if (settings_cursor == 7 && ev.key == Key::Ok) {
                 const esp_app_desc_t* app = esp_app_get_description();
                 char buf[160];
-                snprintf(buf, sizeof(buf), "Pocket OS v%s\nBUILD %s\nPASS %s",
+                snprintf(buf, sizeof(buf), "Pocket OS v%s\nBUILD %s",
                          app ? app->version : "-",
-                         app ? app->date : __DATE__,
-                         connection_ap_password);
+                         app ? app->date : __DATE__);
                 showMessage("ABOUT", buf);
             } else if (settings_cursor == 8 && ev.key == Key::Ok) {
                 screen = Screen::Connections;
@@ -8930,15 +9537,96 @@ void handleKey(KeyEvent ev)
     }
 
     if (screen == Screen::Connections) {
+#if defined(POCKET_EMULATOR_MEDIA) && defined(POCKET_WIRELESS)
+        // The media emulator has no Wi-Fi radio. Starting the real driver
+        // would block its main loop before the user can exit Transfer.
+        if (wireless::mode==wireless::Mode::List) {
+            constexpr int n=sizeof(demoNetworks)/sizeof(*demoNetworks);
+            if (ev.key==Key::Home || ev.key==Key::Back) setupwifi::cancel();
+            else if (ev.key==Key::Up) home_row=(home_row+n-1)%n;
+            else if (ev.key==Key::Down) home_row=(home_row+1)%n;
+            home_scroll_start=M5.millis();
+            dirty=true;
+            return;
+        }
+        if (ev.key==Key::Ok || shortcutChar(ev)=='u') {
+            setConnectionStatus("start","Radio requires a physical ADV");
+            dirty=true;
+            return;
+        }
+#endif
+#ifdef POCKET_WIRELESS
+        if (wireless::receiving()) return;
+        if (wireless::staged()) {
+            if (ev.key==Key::Ok && wireless::activate()) esp_restart();
+            if (ev.key==Key::Home || ev.key==Key::Back) wireless::cancel();
+            dirty=true;
+            return;
+        }
+        if (!connection_wifi_on && wireless::mode!=wireless::Mode::Direct) {
+            dirty=true;
+            if (ev.key==Key::Home || (ev.key==Key::Back && !has_shortcut_char)) {
+                setupwifi::cancel();
+                return;
+            }
+            using wireless::Mode;
+            char c=shortcutChar(ev);
+            if (wireless::mode==Mode::Usb) return;
+            if (wireless::mode==Mode::Review) {
+                if (ev.key!=Key::Ok) return;
+                wireless::mode=Mode::Home;
+            } else if (wireless::mode==Mode::Unlink) {
+                if (ev.key==Key::Ok) {
+                    bool ok=pairing::forget();
+                    setupwifi::cancel();
+                    setConnectionStatus("start",ok?"Pairing reset":"Reset failed");
+                }
+                return;
+            } else if (wireless::mode==Mode::Forget) {
+                if (ev.key==Key::Ok) {
+                    if (pairing::forget() && setupwifi::forget()) scanHome();
+                    else { setupwifi::cancel(); setConnectionStatus("start","Forget failed"); }
+                }
+                return;
+            } else if (wireless::mode==Mode::List) {
+                int n=setupwifi::count();
+                home_scroll_start=M5.millis();
+                if (c=='r') scanHome();
+                else if (c=='p') wireless::mode=Mode::Unlink;
+                else if (c=='m') setupwifi::choose(-1,true);
+                else if (n && ev.key==Key::Up) home_row=(home_row+n-1)%n;
+                else if (n && ev.key==Key::Down) home_row=(home_row+1)%n;
+                else if (!home_row && setupwifi::saved() && c=='f') wireless::mode=Mode::Forget;
+                else if (n && (ev.key==Key::Ok || c=='e')) setupwifi::choose(home_row,c=='e');
+                if (!wireless::home()) return;
+            } else if (!wireless::edit(has_shortcut_char?ev.name[0]:0,ev.key==Key::Backspace,ev.key==Key::Ok)) return;
+        } else if (!connection_wifi_on && shortcutChar(ev)=='h') {
+            scanHome();
+            dirty=true;
+            return;
+        } else if (!connection_wifi_on && shortcutChar(ev)=='u') {
+            if (!setupwifi::usb()) setConnectionStatus("start","USB unavailable");
+            dirty=true;
+            return;
+        }
+#endif
         if (ev.key == Key::Ok) {
             if (!connection_wifi_on || !connection_http_on) {
                 char err[64] = {};
                 if (!startConnections(err, sizeof(err))) {
+#ifdef POCKET_WIRELESS
+                    stopConnections();
+#endif
                     setConnectionStatus("start", err[0] ? err : "failed");
                 }
+            } else {
+                connection_show_cast = !connection_show_cast;
             }
             blockInput(400);
         } else if (ev.key == Key::Home || ev.key == Key::Back) {
+#ifdef POCKET_WIRELESS
+            if (!wireless::closeGate()) return;
+#endif
             if (connection_wifi_on || connection_http_on) stopConnections();
             screen = Screen::Launcher;
             blockInput(250);
@@ -9031,6 +9719,31 @@ extern "C" void app_main(void)
     loadConfig();
     loadReaderState();
     drawSplash();
+#ifdef POCKET_WIRELESS
+    if (wireless::pending()) {
+        canvas.fillScreen(uiBg());
+        canvas.setTextColor(uiFg(),uiBg());
+        canvas.setTextSize(2);
+        canvas.setCursor(6,10); canvas.print("UPDATE CHECK");
+        canvas.setCursor(6,44); canvas.print("ENTER Keep");
+        canvas.setCursor(6,74); canvas.print("GO Roll back");
+        canvas.setTextSize(1);
+        canvas.setCursor(6,112); canvas.print("Auto rollback after 90 seconds");
+        canvas.pushSprite(0,0);
+        wakeDisplay();
+        blockInput(300);
+        uint32_t start=M5.millis();
+        while (M5.millis()-start<90000) {
+            M5.update();
+            Key key=pollKey().key;
+            if (key==Key::Ok && wireless::confirm()) break;
+            if (key==Key::Home || key==Key::Back) break;
+            vTaskDelay(pdMS_TO_TICKS(20));
+        }
+        if (wireless::pending()) wireless::rollback();
+        blockInput(250);
+    }
+#endif
     if (initSd() && video::scan(true)) {
         applyVolume();
         if (video::start(true, sd_card)) screen = Screen::BootVideo;
@@ -9050,6 +9763,18 @@ extern "C" void app_main(void)
             continue;
         }
         processPersistence();
+#ifdef POCKET_WIRELESS
+        if (station_enabled.load() && connection_station==1) pairing::poll();
+        if (setupwifi::poll() || wireless::work()) dirty=true;
+        if (station_enabled.load() && connection_station==1 && !home_saved) {
+            home_saved=setupwifi::remember()?1:-1;
+            dirty=true;
+        }
+        uint32_t due=retry_at.load();
+        if (station_enabled.load() && due && int32_t(M5.millis()-due)>=0 && retry_at.compare_exchange_strong(due,0)) {
+            if (esp_wifi_connect()!=ESP_OK) retry_at.store(M5.millis()+5000);
+        }
+#endif
         processConnectionUploadOps();
         processConnectionTimeSync();
         uint32_t now = M5.millis();
@@ -9076,9 +9801,19 @@ extern "C" void app_main(void)
             dirty = true;
         }
         if (screen == Screen::Games && games::update(now)) dirty = true;
+#ifdef POCKET_USTM
+        if (screen == Screen::PocketAI && pocket_ai::update(voiceVolume())) {
+            last_input_ms = M5.millis();
+            dirty = true;
+        }
+#endif
         if (screen == Screen::Plaud && plaud::update(now)) dirty = true;
         if (!display_off && now - marquee_last_frame_ms >= 180) {
-            if (screen == Screen::MusicList ||
+            if (
+#ifdef POCKET_WIRELESS
+                (screen == Screen::Connections && wireless::mode==wireless::Mode::List) ||
+#endif
+                screen == Screen::MusicList ||
                 screen == Screen::MusicInfo || screen == Screen::MusicPlaying ||
                 screen == Screen::ReaderList || screen == Screen::NotesList ||
                 screen == Screen::RecorderList || screen == Screen::FilesList) {
@@ -9096,6 +9831,7 @@ extern "C" void app_main(void)
         updateAudio();
         updateRecording();
         updateRecordingPlayback();
+        updateReadAloud();
         updateSpeedReader();
         updateTimeApp();
         updatePower();

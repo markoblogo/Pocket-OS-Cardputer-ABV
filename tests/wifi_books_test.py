@@ -1,0 +1,161 @@
+"""Loopback HTTPS book transfer with real pinning, staging and Companion jobs."""
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+import socket
+import ssl
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from unittest.mock import patch
+from urllib.parse import urlsplit, parse_qsl
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
+import abvx_companion_app as app
+import wifi_books as books
+import wifi_sync as ws
+
+
+assert books.verify_timeout(1024**2) > 90
+assert books.verify_timeout(books.MAX_TEXT) > books.MAX_TEXT / 50000
+
+
+class Device(BaseHTTPRequestHandler):
+    protocol_version = 'HTTP/1.1'
+
+    def log_message(self, *_):
+        pass
+
+    def do_GET(self):
+        assert self.headers['X-Pocket-Pin']=='12345678'
+        route = urlsplit(self.path)
+        q = dict(parse_qsl(route.query))
+        path = q.get('path','')
+        data = self.rfile.read(int(self.headers.get('Content-Length',0)))
+        d = self.server
+        if route.path=='/api/status':
+            body=f'OK STATUS\nhttp=ON\nbooks={d.enabled}\nsha256=1\nupload=IDLE\ndevice_id=123456abcdef\nfree={d.free}\n'
+        elif route.path=='/api/list':
+            body='OK LIST /books\n'+''.join(f'F {len(v)} {k[7:]}\n' for k,v in d.files.items())+'END\n'
+        elif route.path=='/api/download':
+            body=ws.sha(d.files[path]) if 'digest' in q else d.files[path]
+        elif route.path=='/api/upload-begin':
+            if path in d.files:
+                assert path=='/books/BOOKS.IDX' and q['base']==ws.sha(d.files[path])
+            d.staged=b''
+            d.started.append(path)
+            body='OK BEGIN\nstored='+path+'\n'
+        elif route.path=='/api/upload-chunk':
+            assert len(d.staged)==int(q['offset']) and 0<len(data)<=4096
+            d.staged+=data
+            body=f'OK CHUNK\ndone={len(d.staged)}\n'
+        elif route.path=='/api/upload-verified':
+            assert ws.sha(d.staged)==q['sha256'] and len(d.staged)==int(q['size'])
+            if d.interrupt and path.endswith('.IDX'):
+                self.send_error(500)
+                return
+            d.files[path]=d.staged
+            body='OK FINISH'
+        else:
+            raise AssertionError(route.path)
+        if isinstance(body,str):
+            body=body.encode()
+        self.send_response(200)
+        self.send_header('Content-Length',str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    do_POST=do_GET
+
+
+def reject(fn):
+    try:
+        fn()
+    except (ValueError,RuntimeError,OSError):
+        return
+    raise AssertionError('Expected rejection')
+
+
+with tempfile.TemporaryDirectory() as work:
+    root=Path(work)
+    folder=ws.core.default_books_source(root)
+    folder.mkdir()
+    key, cert=root/'key',root/'cert'
+    subprocess.run(['openssl','req','-x509','-newkey','rsa:2048','-nodes','-days','1',
+                    '-subj','/CN=fixture','-keyout',key,'-out',cert],check=True,stderr=subprocess.PIPE)
+    tls=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    tls.load_cert_chain(cert,key)
+    fingerprint=ws.sha(ssl.PEM_cert_to_DER_cert(cert.read_text()))
+    cfg=dict(mode='home',ip='192.168.1.3',cert=fingerprint[:12],pin='12345678')
+    original=socket.create_connection
+    calls=[]
+    def connect(addr,*a,**kw):
+        assert addr==(cfg['ip'],443)
+        calls.append(addr)
+        return original(d.server_address,*a,**kw)
+    with ThreadingHTTPServer(('127.0.0.1',0),Device) as d, patch.object(socket,'create_connection',connect), \
+         patch.object(ws.core,'DEFAULT_LOCAL_ROOT',root):
+        d.socket=tls.wrap_socket(d.socket,server_side=True)
+        d.enabled=1
+        d.free=8000000
+        d.interrupt=False
+        d.started=[]
+        index='/books/BOOKS.IDX'
+        old=b'OTHER.TXT|Other|txt|Author\n'
+        d.files={index:old,'/books/3MENBOAT.TXT':b'already here','/books/OTHER.TXT':b'other'}
+        threading.Thread(target=d.serve_forever,daemon=True).start()
+        (folder/'Boat.txt').write_bytes(b'already here')
+        (folder/'Copy.txt').write_bytes(b'already here')
+        (folder/'New.txt').write_bytes(b'x'*392735)
+        (folder/'Invalid.txt').touch()
+        def preview():
+            return app.STATE.preview_wifi(dict(cfg,section='books'))
+        def apply(plan,ids):
+            app.STATE.start_wifi(dict(id=plan['id'],confirm=True,actions=ids),False)
+        def wait(state):
+            for _ in range(500):
+                job=app.STATE.snapshot()
+                if job['state']!='RUNNING':
+                    assert job['state']==state,job['output']
+                    return
+                time.sleep(.02)
+            raise AssertionError('Job timeout')
+        plan=preview()
+        assert len(calls)==1 and not d.started and plan['duplicates']==1 and len(plan['skipped'])==1
+        boat,new=plan['books']
+        assert boat['size']==0 and new['size']==392735
+        reject(lambda:apply(plan,['wrong']))
+        apply(plan,[boat['id']])
+        wait('DONE')
+        assert d.started==[index] and d.files[index].startswith(old+b'3MENBOAT.TXT|Boat|')
+        reject(lambda:apply(plan,[boat['id']]))
+        plan=preview()
+        assert plan['same']==1
+        d.free=1
+        apply(plan,[new['id']])
+        wait('FAILED')
+        assert d.started==[index]
+        d.free=8000000
+        d.files[index]+=b'FOO.TXT|Foo|txt|\n'
+        plan=preview()
+        d.files[index]+=b'BAR.TXT|Bar|txt|\n'
+        apply(plan,[new['id']])
+        wait('FAILED')
+        saved=d.files[index]
+        d.interrupt=True
+        plan=preview()
+        count=len(calls)
+        apply(plan,[new['id']])
+        wait('FAILED')
+        assert len(calls)-count<=2 and saved==d.files[index]
+        d.interrupt=False
+        plan=preview()
+        assert plan['books'][0]['size']==0
+        apply(plan,[new['id']])
+        wait('DONE')
+        assert d.started.count('/books/B0001.TXT')==1 and not preview()['books']
+        d.enabled=0
+        reject(preview)
+        d.shutdown()
+print('Books over HOME: reviewed selection, TLS reuse, duplicates, interruption and recovery PASS')
