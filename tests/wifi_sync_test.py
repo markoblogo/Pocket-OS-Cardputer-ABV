@@ -364,6 +364,11 @@ if __name__=='__main__':
         reject(lambda:link.call('redirect'))
         ws.stage(link,root/'backup',d.device,b'ADV'*1024)
         assert d.images==[b'ADV'*1024] and all(pin is None for _,_,pin in d.requests)
+        d.notes.clear()
+        plan=preview()
+        assert plan['sd'] and 'TEST.TXT' in plan['push'] and not plan['pull']
+        sync()
+        assert d.notes['TEST.TXT']==b'abc'*2000
         d.legacy=True
         (source/'SECOND.TXT').write_bytes(b'legacy')
         plan=preview()

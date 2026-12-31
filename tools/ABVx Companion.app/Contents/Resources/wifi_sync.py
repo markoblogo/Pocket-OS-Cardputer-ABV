@@ -302,7 +302,7 @@ class Transfer:
                             'OPEN',path,str(expected),str(size)):
                         raise
             route = 'upload-verified' if verified else 'upload-finish'
-            reply = self.call(route,b'',path=path,size=size,**({'sha256':sha(data)} if verified else {}))
+            reply = self.call(route,b'',path=path,size=size,timeout=45,**({'sha256':sha(data)} if verified else {}))
             if reply.strip()!=b'OK FINISH':
                 raise ValueError('Device did not confirm upload')
         except Exception:

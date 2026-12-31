@@ -11,6 +11,7 @@ text can receive a title and author without a second copy. If interrupted,
 preview again. The Companion and firmware must both support wireless books.
 
 The new transport uses 4 KiB book chunks and connection reuse on HOME.
+Verification reads back at most 4 KiB per main-loop iteration.
 Loopback HTTPS tests covered duplicate files and an interrupted index write.
 A previous manual HOME transfer worked on hardware, including speech and
 speed reading. End-to-end RC7 throughput is still unmeasured.
@@ -40,8 +41,8 @@ Run `shasum -a 256 -c SHA256SUMS.txt` in the assembled kit before use.
   passed integrity checks. An isolated Companion install passed local code
   signature verification. This does not establish Apple notarization.
 - ESP-IDF 5.4.2 compiled the factory, private ADV and virtual media images.
-  The factory app uses 1,705,808 bytes. The private app uses 1,862,064 of
-  2,097,152 bytes. Keep size checks on both profiles. Extract Transfer handling
+  The factory app stays within the 1.75 MiB growth budget. The private app
+  fits its 2 MiB slot. Keep size checks on both profiles. Extract Transfer handling
   incrementally from main.cpp, preserving main-loop ownership of writes.
 - On the virtual board, Launcher, Reader, speed reading and return passed.
   A separate one-book image exercised Reader without an index entry.

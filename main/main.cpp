@@ -6604,8 +6604,45 @@ esp_err_t connectionCastPrevHandler(httpd_req_t* req)
     return connectionCastActionHandler(req, "/api/cast/prev", "prev", "/cast/prev");
 }
 
+// The main loop reads back at most 4 KiB per iteration. A heartbeat
+// extends the HTTP wait only while verification actually progresses.
+struct UploadCheck {
+    FILE* file = nullptr;
+    mbedtls_sha256_context ctx{};
+    size_t read = 0;
+    void reset() {
+        if (file) fclose(file);
+        file = nullptr;
+        mbedtls_sha256_free(&ctx);
+        read = 0;
+    }
+    int step(const std::string& path, size_t total, const std::string& expected) {
+        if (!file) {
+            file = fopen(path.c_str(), "rb");
+            mbedtls_sha256_init(&ctx);
+            if (!file || mbedtls_sha256_starts(&ctx, 0) != 0) return -1;
+        }
+        uint8_t buf[512], hash[32];
+        for (int i = 0; i < 8 && read < total; ++i) {
+            const size_t count = std::min(sizeof(buf), total - read);
+            if (fread(buf, 1, count, file) != count || mbedtls_sha256_update(&ctx, buf, count) != 0)
+                return -1;
+            read += count;
+        }
+        if (read < total) return 0;
+        if (fgetc(file) != EOF || ferror(file) || mbedtls_sha256_finish(&ctx, hash) != 0) return -1;
+        char hex[65] = {};
+        for (size_t i = 0; i < 32; ++i) snprintf(hex + i*2, 3, "%02x", hash[i]);
+        return expected == hex ? 1 : -1;
+    }
+} upload_check;
+
+bool cancel_upload = false;
+
 void cleanupUploadSession(bool remove_partial)
 {
+    upload_check.reset();
+    cancel_upload = false;
     if (connection_upload_file) {
         fflush(connection_upload_file);
         fclose(connection_upload_file);
@@ -6665,14 +6702,21 @@ bool queueUploadOp(ConnectionUploadOp op, const char* endpoint, uint32_t timeout
     xSemaphoreGive(connection_upload_mutex);
     connection_dirty = true;
     dirty = true;
-    if (xSemaphoreTake(connection_upload_complete, pdMS_TO_TICKS(timeout_ms)) != pdTRUE) {
-        connection_pending_error = "timeout";
-        setConnectionStatus(endpoint, "timeout");
-        return false;
-    }
-    if (xSemaphoreTake(connection_upload_mutex, pdMS_TO_TICKS(1000)) != pdTRUE) {
-        connection_pending_error = "result busy";
-        return false;
+    for (;;) {
+        const bool signaled = xSemaphoreTake(connection_upload_complete, pdMS_TO_TICKS(timeout_ms)) == pdTRUE;
+        xSemaphoreTake(connection_upload_mutex, portMAX_DELAY);
+        if (connection_pending_done) break;
+        if (!signaled) {
+            // Cancel before the HTTP task can reuse the pending arguments.
+            // Only the main loop may close or unlink the staged file.
+            cancel_upload = true;
+            connection_pending_op = ConnectionUploadOp::None;
+            connection_pending_error = "timeout";
+            xSemaphoreGive(connection_upload_mutex);
+            setConnectionStatus(endpoint, "timeout");
+            return false;
+        }
+        xSemaphoreGive(connection_upload_mutex);
     }
     const bool ok = connection_pending_ok;
     connection_pending_op = ConnectionUploadOp::None;
@@ -6686,6 +6730,7 @@ bool transferDigest(const std::string& path, char* hex, size_t* size);
 void processConnectionUploadOps()
 {
     if (!connection_upload_mutex || xSemaphoreTake(connection_upload_mutex, 0) != pdTRUE) return;
+    if (cancel_upload) cleanupUploadSession(true);
     ConnectionUploadOp op = connection_pending_op;
     if (op == ConnectionUploadOp::None || connection_pending_done) {
         if (connection_upload_session && connection_upload_last_activity_ms &&
@@ -6818,10 +6863,16 @@ void processConnectionUploadOps()
             }
         }
         if (ok && !connection_pending_digest.empty()) {
-            char digest[65] = {};
-            size_t verified = 0;
-            if (!transferDigest(connection_upload_part_path, digest, &verified) ||
-                verified != connection_pending_total || connection_pending_digest != digest) {
+            const int result = upload_check.step(connection_upload_part_path, connection_pending_total,
+                                                 connection_pending_digest);
+            if (result == 0) {
+                connection_upload_last_activity_ms = M5.millis();
+                xSemaphoreGive(connection_upload_complete);
+                xSemaphoreGive(connection_upload_mutex);
+                return;
+            }
+            upload_check.reset();
+            if (result < 0) {
                 ok = false;
                 err = "sha256 mismatch";
             }
@@ -7060,8 +7111,8 @@ esp_err_t connectionListHandler(httpd_req_t* req)
     DIR* dir = nullptr;
     if (api_path != "/") {
         dir = opendir(full_path.c_str());
-        if (!dir && errno == ENOENT && api_path == "/books") {
-            return httpd_resp_sendstr(req, "OK LIST /books\nEND\n");
+        if (!dir && errno == ENOENT && (api_path == "/books" || api_path == "/notes")) {
+            return httpd_resp_sendstr(req, api_path == "/books" ? "OK LIST /books\nEND\n" : "OK LIST /notes\nEND\n");
         }
         if (!dir) {
             snprintf(err, sizeof(err), "open %s", std::strerror(errno));
@@ -7437,7 +7488,7 @@ esp_err_t connectionUploadBeginHandler(httpd_req_t* req)
     connection_pending_full_path.clear();
     connection_pending_original_name.clear();
     connection_pending_total = total;
-    if (!queueUploadOp(ConnectionUploadOp::Begin, endpoint)) {
+    if (!queueUploadOp(ConnectionUploadOp::Begin, endpoint, pending_book_base.empty() ? 15000 : 90000)) {
         sendHttpError(req, endpoint, connection_pending_error.empty() ? "begin failed" : connection_pending_error.c_str(), HTTPD_500_INTERNAL_SERVER_ERROR);
         return ESP_OK;
     }
@@ -7524,7 +7575,7 @@ esp_err_t finishConnectionUpload(httpd_req_t* req, bool verified)
     }
     connection_pending_api_path = api_path;
     connection_pending_total = total;
-    if (!queueUploadOp(ConnectionUploadOp::Finish, endpoint)) {
+    if (!queueUploadOp(ConnectionUploadOp::Finish, endpoint, api_path == "/books/BOOKS.IDX" ? 90000 : 15000)) {
         sendHttpError(req, endpoint, connection_pending_error.empty() ? "finish failed" : connection_pending_error.c_str(), HTTPD_500_INTERNAL_SERVER_ERROR);
         return ESP_OK;
     }

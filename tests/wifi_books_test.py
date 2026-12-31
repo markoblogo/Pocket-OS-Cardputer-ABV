@@ -17,6 +17,10 @@ import wifi_books as books
 import wifi_sync as ws
 
 
+assert books.verify_timeout(1024**2) > 90
+assert books.verify_timeout(books.MAX_TEXT) > books.MAX_TEXT / 50000
+
+
 class Device(BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
 

@@ -11,6 +11,11 @@ MAX_TEXT = 32 * 1024 * 1024
 CHUNK = 4096
 
 
+def verify_timeout(size):
+    # Allow for the SD clock and a shared display bus on large readbacks.
+    return 90 + size // 16384
+
+
 def batch(link):
     return link.home.batch() if link.home else nullcontext()
 
@@ -50,7 +55,7 @@ def inventory(link):
         raise ValueError('Recover the SD catalog in the Mac card reader first.')
     index = b''
     if INDEX in sizes:
-        index = link.call('download', path='/books/'+INDEX, limit=MAX_INDEX, timeout=30)
+        index = link.call('download', path='/books/'+INDEX, limit=MAX_INDEX, timeout=100)
         if len(index) != sizes[INDEX]:
             raise ValueError('Incomplete book catalog')
     return info, sizes, index
@@ -94,7 +99,7 @@ def preview(link, root):
             continue
         if not re.fullmatch(r'[A-Z0-9_-]{1,8}\.TXT', name):
             raise ValueError('Check non-8.3 book filenames with the SD reader.')
-        digest = link.call('download', path='/books/'+name, digest=1, limit=64, timeout=60).decode()
+        digest = link.call('download', path='/books/'+name, digest=1, limit=64, timeout=verify_timeout(length)).decode()
         if not re.fullmatch('[a-f0-9]{64}', digest):
             raise ValueError('Invalid book fingerprint')
         remote.setdefault(digest, name)
@@ -115,7 +120,7 @@ def preview(link, root):
 def send(link, name, data, report, base=None):
     path = '/books/'+name
     size = len(data)
-    reply = link.call('upload-begin', b'', path=path, size=size, **({'base':base} if base else {})).decode()
+    reply = link.call('upload-begin', b'', path=path, size=size, timeout=100, **({'base':base} if base else {})).decode()
     if not reply.startswith('OK BEGIN\n') or parse_fields(reply).get('stored') != path:
         raise ValueError('Book upload rejected')
     try:
@@ -126,7 +131,7 @@ def send(link, name, data, report, base=None):
                 raise ValueError('Bad book offset')
             if offset % (16*CHUNK) == 0:
                 report(f'{name} · {100*(offset+len(chunk))//size}%')
-        if link.call('upload-verified', b'', path=path, size=size, sha256=sha(data), timeout=90).strip() != b'OK FINISH':
+        if link.call('upload-verified', b'', path=path, size=size, sha256=sha(data), timeout=verify_timeout(size)).strip() != b'OK FINISH':
             raise ValueError('Upload not confirmed')
     except Exception:
         try:
@@ -166,6 +171,6 @@ def apply(link, root, plan, selected, report=print):
             report(item['title'])
             send(link, item['name'], data, report)
         send(link, INDEX, catalog, report, plan['base'] if plan['exists'] else None)
-        if link.call('download', path='/books/'+INDEX, limit=MAX_INDEX, timeout=30) != catalog:
+        if link.call('download', path='/books/'+INDEX, limit=MAX_INDEX, timeout=100) != catalog:
             raise ValueError('Catalog read-back failed. Preview again.')
         report(f"Books verified · {sum(bool(i['size']) for i in chosen)} added · {sum(not i['size'] for i in chosen)} titles updated")
