@@ -40,7 +40,7 @@ class Device(BaseHTTPRequestHandler):
         d = self.server
         tmp=path.rpartition('/')[0]+'/ABVXUP.TMP'
         if route.path=='/api/status':
-            body=f'OK STATUS\nap=ON\nhttp=ON\nmusic={d.enabled}\nbooks={d.enabled}\nsha256=1\nupload=IDLE\ndevice_id={getattr(d,'identity','123456abcdef')}\nresume={getattr(d,'resume',0)}\nfree={d.free}\n'
+            body=f'OK STATUS\nap=ON\nhttp=ON\nmusic={d.enabled}\nbooks={d.enabled}\nsha256=1\nupload=IDLE\ndevice_id={getattr(d,"identity","123456abcdef")}\nresume={getattr(d,"resume",0)}\nfree={d.free}\n'
         elif route.path=='/api/list':
             body=f'OK LIST {path}\n'+''.join(f'F {len(v)} {k[7:]}\n' for k,v in d.files.items() if k.startswith(path+"/"))+'END\n'
         elif route.path=='/api/download':
