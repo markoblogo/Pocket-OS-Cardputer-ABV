@@ -136,7 +136,11 @@ def exercise_resume(d,link,root,music):
     d.requests.clear()
     if not music:
         d.files[tmp]=b'!'*8192
+    else:
+        # A full retry would not fit. Only a verified checkpoint earns credit.
+        d.free=len(payload)+65535
     sync()
+    d.free=8000000
     start=8192 if music else 0
     assert d.requests[0][0]==start and max(n for _,n in d.requests)==32768
     assert sum(n for _,n in d.requests)==len(payload)-start

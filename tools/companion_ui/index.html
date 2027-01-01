@@ -1030,9 +1030,9 @@ setInterval(refresh, 2200);
     const media=plan?.books||plan?.music||plan?.visual;
     const total=media?.reduce((sum,b)=>sum+(chosen.has(b.id)?b.size:0),0)||0;
     // Only the job can credit a verified partial upload.
-    const full=media&&!plan.visual&&total+65536>plan.free;
-    if(media)hint.textContent=full?'Not enough SD space':chosen.size+' selected · '+fmt(total)+' + catalog';
-    el('applyWiFi').disabled=checking||!plan||!chosen.size||!!full;
+    const checkSpace=media&&total+65536>plan.free;
+    if(media)hint.textContent=chosen.size+' selected · '+fmt(total)+(checkSpace?' · Sync checks remaining space':' + catalog');
+    el('applyWiFi').disabled=checking||!plan||!chosen.size;
   };
   el('wireless').onclick=()=>{
     try{if(localStorage.getItem('adv.transfer')==='home')mode.value='home'}catch{}
