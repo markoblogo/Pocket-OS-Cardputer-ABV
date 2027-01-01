@@ -48,3 +48,8 @@ c++ -std=c++17 -Wall -Wextra -Werror -I main tests/music_memory_test.cpp -o "$wo
 "$work/music_memory"
 c++ -std=c++17 -Wall -Wextra -Werror -I main tests/flashlight_test.cpp -o "$work/flashlight"
 "$work/flashlight"
+c++ -std=c++17 -Wall -Wextra -Werror -I main tests/upload_stream_test.cpp -o "$work/upload_stream"
+"$work/upload_stream" "$work"
+
+c++ -std=c++17 -Wall -Wextra -Werror -I main tests/sleep_timer_test.cpp -o "$work/sleep_timer"
+"$work/sleep_timer"

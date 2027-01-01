@@ -5,7 +5,47 @@ adds [wireless music and Flashlight](RELEASE_0.3.0-rc8.md) to the book sync,
 English speech and optional OTA1 builds introduced in RC7.
 See [project status](PROJECT_STATUS.md) and [hardware acceptance](HARDWARE_ACCEPTANCE.md).
 
-## RC8 · follow-up checks
+## [RC9](RELEASE_0.3.0-rc9.md) · wireless transfer
+
+1. **RC9 — resume and throughput.** [Protocol and measurements](WIRELESS_ADV.md#resumable-media).
+   The RC9 pair resumes selected MP3s and converted books after a fresh
+   Preview and Sync. It groups eight writes per request. [HOME payload and resume](HARDWARE_ACCEPTANCE.md#home-resume-and-speed--2026-12-31)
+   passed on ADV with a synthetic music payload. Finish the [interruption test](SMOKE_TEST.md#resumable-media)
+   for DIRECT and converted books. Measure end-to-end time,
+   verification time, bytes resent and minimum free heap on the same SD.
+2. **RC9 — wireless video and playlists.** [Preview prepared
+   clips](COMPANION_DESKTOP.md#wireless-video-and-gallery) from Virtual SD.
+   [HOME resume, publication and playback with audio](HARDWARE_ACCEPTANCE.md#home-video-and-gallery--2027-01-01)
+   passed after a controlled client interruption. Check folder moves on ADV,
+   a network outage and DIRECT.
+3. **Next — large video.** Measure real transfer and verification times at
+   the 32 MiB boundary before extending it. Keep boot changes on the reader.
+4. **Recovery.** Back up and restore settings, notes and Reader positions with
+   conflict review. Preserve the card reader workflow for bulk libraries.
+
+### Gallery · RC9
+
+- HOME transfer, portrait rotation, square and landscape viewing, 2× and
+  4× zoom and panning passed on ADV. Remaining [device checks](SMOKE_TEST.md#wireless-video-and-gallery)
+  include phone rotation metadata, large albums, album moves and DIRECT.
+
+## Everyday controls · proposed before stable
+
+- **Readability** uses Music-sized primary labels. Run the
+  [display walkthrough](SMOKE_TEST.md#display-readability) before OTA.
+  Check contrast and long titles at normal reading distance on ADV.
+- **RC9 — Sleep Timer** covers Music and English read-aloud.
+  Set 15, 30, 45 or 60 minutes from Quick Settings, show remaining time and
+  allow cancellation. On expiry stop playback without advancing to another
+  track or losing the reading position. Repeat with a full 15-minute preset and a spoken note.
+- **Quick Settings** passed brightness, volume and Flashlight restore checks
+  on ADV. Check settings after reboot and wake, and opening Transfer from Q.
+- **Now Playing** for background audio in Launcher, Reader and Notes. Define
+  what happens when Voice, speech, Video, Transfer or Flashlight needs resources.
+- **RC9 — System Monitor** shows memory, SD space, battery and firmware.
+  Defer temperature until a reliable reading is available. Add a configurable **Pocket Dashboard** with recent items.
+
+## RC8 · remaining hardware checks
 
 1. **Memory and Wi-Fi.** [Audit and measurement procedure](WIRELESS_ADV.md#transfer-budget).
    RC8 packs the splash, reuses the upload buffer, limits redraws
@@ -15,20 +55,14 @@ See [project status](PROJECT_STATUS.md) and [hardware acceptance](HARDWARE_ACCEP
    SD speed fallback and DIRECT without a router.
    Repeat Preview, rename a source and interrupt a transfer. Verify playback,
    unrelated files, heap headroom and return to the slow SD clock.
-3. **Flashlight.** Modes and Go passed on ADV. Check dark-phase exit, brightness restoration and sleep
+3. **Flashlight.** Modes and Go passed on ADV. Check entry with background music, dark-phase exit, brightness restoration and sleep
    on hardware. Keep [Books and connection checks](SMOKE_TEST.md#rc7-wireless-books)
    in the same hardware pass. Check HOME after an IP change and pairing revocation.
 
-## 0.3.0-rc9 · proposed after wireless Music
-
-- Resume a partial file from a verified offset. Test reconnect, changed sources,
-  wrong device and full SD before enabling selected video and playlists.
-- Back up and restore settings, notes and Reader positions with conflict review.
-  Preserve the card reader workflow for full libraries.
-
 ## 0.3.0 stable · release criteria
 
-Complete the [hardware checklist](HARDWARE_ACCEPTANCE.md), interrupted-write and
+Review memory, energy use and performance. Extract hardware-sensitive code from
+`main.cpp` in small, tested modules. Complete the [hardware checklist](HARDWARE_ACCEPTANCE.md), interrupted-write and
 OTA rollback tests. Recheck installation on a clean Mac, refresh documentation
 and review M5Burner packaging separately. Keep the two firmware layouts distinct.
 
@@ -47,7 +81,8 @@ and review M5Burner packaging separately. Keep the two firmware layouts distinct
 - Implemented locally — [virtual SD](EMULATOR_MEDIA.md) with music, books,
   video playlists and boot media. Future work includes selective sync for
   libraries above 1 GiB and opt-in persistence for virtual notes.
-- Bring repeatable input, screenshot and recording scenarios into Companion
+- A local display walkthrough captures launcher screens. Bring repeatable
+  input, screenshot and recording scenarios into Companion
   for regression checks and Framewright. Keep raw capture separate from edits.
 
 Exit criteria for the first slice: launch from Applications without a terminal,
@@ -83,8 +118,8 @@ policy before pruning any backups.
 ## 0.4.0 · proposed reading and listening tools
 
 - Pocket Voice for English practice. Validate synchronized word highlighting,
-  sentence replay, speed controls, vocabulary and a local dictionary.
-- Try screen-off audiobook playback, RSS and podcasts prepared on the Mac.
+  sentence replay, speed controls, a vocabulary review list and a local English–Russian dictionary.
+- Try screen-off audiobook playback with saved positions, RSS and podcasts prepared on the Mac.
   Compare Small-TTS with the existing offline voice before changing engines.
 
 ## 0.5.0 · proposed capture and Companion tools

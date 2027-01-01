@@ -11,11 +11,13 @@ Read along as Pocket Voice speaks English, watch video from microSD or try
 the optional talking Pocket AI. The firmware runs on an ESP32-S3 with 8 MB
 of flash and no PSRAM.
 
-[**Download 0.3.0-rc8**](https://github.com/markoblogo/Pocket-OS-Cardputer-ABV/releases/tag/v0.3.0-rc8) ·
+[**Download 0.3.0-rc9**](https://github.com/markoblogo/Pocket-OS-Cardputer-ABV/releases/tag/v0.3.0-rc9) ·
 [Choose your firmware](#install-or-update) · [Mac Companion](#mac-companion) ·
-[Release notes](docs/RELEASE_0.3.0-rc8.md)
+[Release notes](docs/RELEASE_0.3.0-rc9.md)
 
-**New in RC8** · [Send MP3s over Wi-Fi](#send-music-over-wi-fi) without removing
+**New in RC9** · [Send videos and photos over Wi-Fi](#gallery), resume interrupted transfers and set a [Sleep Timer](#quick-settings) for music or English read-aloud. System Monitor shows available RAM and SD space.
+
+[Send MP3s over Wi-Fi](#send-music-over-wi-fi) without removing
 the card. Transfer and Music now release memory when you switch between them.
 Press **F** in Launcher for [steady white or blinking white and red](#flashlight).
 
@@ -33,6 +35,8 @@ without a phone, Mac or cloud connection.
   character model for short, playful English replies. Each prompt starts fresh.
   Input is limited to 32 ASCII characters. Stop audio, Journey and Transfer
   before opening Pocket AI from the launcher.
+  RC9 keeps long replies at 2×. Use **Fn + Up / Down**
+  to scroll after generation.
 - **[Pocket Voice](main/speech/README.md)** turns text into speech locally using
   a formant synthesizer with Flite and CMUdict pronunciation data. Replies
   speak by default. **Tab** toggles speech and remembers your preference.
@@ -45,7 +49,7 @@ in the [Companion OTA1 build pair](docs/WIRELESS_ADV.md#build-boundaries).
 
 ## Install or update
 
-**RC8 is a release candidate for Cardputer ADV only.** Check the flash
+**RC9 is a release candidate for Cardputer ADV only.** Check the flash
 layout and [back up internal Voice recordings](docs/INSTALL.md#preserve-existing-data-first)
 before updating. Keep a separate backup of your microSD.
 
@@ -60,8 +64,8 @@ before updating. Keep a separate backup of your microSD.
 
 ## Mac Companion
 
-Download the [Companion source kit](https://github.com/markoblogo/Pocket-OS-Cardputer-ABV/releases/download/v0.3.0-rc8/ABVx-Companion-0.3.0-rc8-source.zip)
-and extract it, or use the RC8 checkout. With Python 3 and Apple’s Command Line Tools installed,
+Download the [Companion source kit](https://github.com/markoblogo/Pocket-OS-Cardputer-ABV/releases/download/v0.3.0-rc9/ABVx-Companion-0.3.0-rc9-source.zip)
+and extract it, or use the RC9 checkout. With Python 3 and Apple’s Command Line Tools installed,
 run this from the extracted `ABVx-Companion` folder or the repository root.
 
 ```sh
@@ -84,7 +88,7 @@ Both modes support selected MP3s and books, TXT notes, Voice backup and clock sy
 
 ## Send music over Wi-Fi
 
-1. Update both Companion and the ADV to RC8. Put MP3s in
+1. Update both Companion and the ADV to RC9. Put MP3s in
    `~/Downloads/Cardputer Local/Music Source`.
 2. Leave the microSD in the ADV. Open **Transfer** and connect via HOME or DIRECT.
 3. In Companion, open **Wi-Fi → Music**. Select up to 48 tracks, each from
@@ -93,7 +97,9 @@ Both modes support selected MP3s and books, TXT notes, Voice backup and clock sy
 
 Companion compares file contents, skips duplicates and leaves unrelated tracks
 in place. If interrupted, preview again. Completed tracks can be reused.
-An incomplete track starts over. Use a card reader for large libraries.
+The [RC9 transfer protocol](docs/COMPANION_DESKTOP.md#resume-after-a-disconnect)
+can resume MP3s and books from a verified offset after a new preview.
+Use a card reader for large libraries.
 
 [Wireless Music guide](docs/COMPANION_DESKTOP.md#wireless-music) ·
 [Hardware results](docs/HARDWARE_ACCEPTANCE.md) — three tracks played after
@@ -113,6 +119,24 @@ Companion compares converted text by content. **Title only** updates the title
 and author without sending a second copy. If the connection drops, preview
 again to reuse completed files. Wi-Fi leaves other books on the card.
 [Book sync and recovery](docs/COMPANION_DESKTOP.md#wireless-books)
+
+## Quick Settings
+
+Press **Q** in Launcher. Use **Up / Down** to select a row and **Left / Right**
+to adjust brightness (10–100%) or volume (Off through Max). **Enter** cycles
+a value or opens Transfer or Flashlight. **Go** returns to Launcher.
+Changes save to microSD when leaving the panel. Without a writable card they
+last for the session. Changing volume clears the power-saving preset and
+resets the player override. Wi-Fi still requires choosing HOME or DIRECT.
+
+**Sleep Timer** · Select SLEEP and use Left / Right for 15, 30, 45 or 60 minutes.
+Press **1** for a one-minute test or **Enter** to cancel. **T** cycles presets
+during Music playback or while viewing a book or note. The timer stops Music
+and English read-aloud even with the screen off. It resets on reboot.
+
+**System Monitor** · Select SYSTEM and press Enter. Check firmware, battery,
+free RAM, largest free block, minimum free RAM since boot and available SD space.
+Enter refreshes SD space. Go returns to Quick Settings.
 
 ## Flashlight
 
@@ -139,6 +163,18 @@ The next launch always starts on steady white.
 - **[TONFELD setup guide](docs/TONFELD.md)** covers using the ADV as a remote
   for the Mac player over your local network.
 
+## Gallery
+
+Open **Gallery → Folder** in Companion to add JPEG, PNG or WebP images.
+Each top-level subfolder becomes an album. Sync to a physical or virtual SD.
+With RC9 on both devices, refresh **Virtual SD** and use **WI-FI** to
+[send selected photos or videos with their folders](docs/COMPANION_DESKTOP.md#wireless-video-and-gallery).
+The limit is 32 MiB per prepared file. [HOME transfer checks](docs/HARDWARE_ACCEPTANCE.md#home-video-and-gallery--2027-01-01) passed on ADV.
+Open **GALLERY** on the ADV and press **Enter** to view, then cycle 2×, 4×
+and fit. For vertical photos, turn the device clockwise. Square and landscape
+images stay upright in the normal position.
+[Gallery controls and limits](docs/COMPANION_DESKTOP.md#gallery)
+
 ## Games
 
 Turn the ADV clockwise for **Tetris**, play draw-one **Klondike**, or explore
@@ -155,7 +191,7 @@ Turn the ADV clockwise for **Tetris**, play draw-one **Klondike**, or explore
 
 ## Emulator and PLAUD Studio
 
-[Download the RC8 visual assets](https://github.com/markoblogo/Pocket-OS-Cardputer-ABV/releases/download/v0.3.0-rc8/Pocket-OS-Emulator-0.3.0-rc8-assets.zip).
+[Download the RC9 visual assets](https://github.com/markoblogo/Pocket-OS-Cardputer-ABV/releases/download/v0.3.0-rc9/Pocket-OS-Emulator-0.3.0-rc9-assets.zip).
 The optional [Apple silicon emulator](docs/EMULATOR.md) runs ADV firmware in
 a patched QEMU. Click the labelled keys or use your Mac keyboard. The local
 [Virtual SD](docs/EMULATOR_MEDIA.md) profile uses the same media folders as

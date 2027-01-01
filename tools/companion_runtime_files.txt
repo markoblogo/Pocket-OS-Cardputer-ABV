@@ -7,6 +7,7 @@ cardputer_upload.py
 needle_intent_adapter.py
 prepare_music.py
 prepare_video.py
+prepare_gallery.py
 voice_companion.py
 plaud_link.py
 plaud_microphone.py
@@ -26,3 +27,4 @@ emulator/fat_image_build.py
 firmware_versions.py
 wifi_sync.py
 wifi_books.py
+wifi_visual.py

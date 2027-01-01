@@ -2,7 +2,8 @@
 
 | Document | Status | Use |
 | --- | --- | --- |
-| [RC8](RELEASE_0.3.0-rc8.md) | Current pre-release | Wireless music, flashlight and memory checks |
+| [RC9](RELEASE_0.3.0-rc9.md) | Current pre-release | Gallery, wireless video, resume, Quick Settings and Sleep Timer |
+| [RC8](RELEASE_0.3.0-rc8.md) | Earlier pre-release | Wireless music, flashlight and memory checks |
 | [RC7](RELEASE_0.3.0-rc7.md) | Previous release | Profiles, checksums and known limits |
 | [Wireless ADV](WIRELESS_ADV.md) | OTA1 | Pairing, updates and rollback |
 | [Pocket AI](USTM_POC.md) | Optional | Local English replies and voice |

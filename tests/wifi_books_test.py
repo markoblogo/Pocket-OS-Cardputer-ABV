@@ -38,8 +38,9 @@ class Device(BaseHTTPRequestHandler):
         path = q.get('path','')
         data = self.rfile.read(int(self.headers.get('Content-Length',0)))
         d = self.server
+        tmp=path.rpartition('/')[0]+'/ABVXUP.TMP'
         if route.path=='/api/status':
-            body=f'OK STATUS\nap=ON\nhttp=ON\nmusic={d.enabled}\nbooks={d.enabled}\nsha256=1\nupload=IDLE\ndevice_id=123456abcdef\nfree={d.free}\n'
+            body=f'OK STATUS\nap=ON\nhttp=ON\nmusic={d.enabled}\nbooks={d.enabled}\nsha256=1\nupload=IDLE\ndevice_id={getattr(d,'identity','123456abcdef')}\nresume={getattr(d,'resume',0)}\nfree={d.free}\n'
         elif route.path=='/api/list':
             body=f'OK LIST {path}\n'+''.join(f'F {len(v)} {k[7:]}\n' for k,v in d.files.items() if k.startswith(path+"/"))+'END\n'
         elif route.path=='/api/download':
@@ -47,11 +48,26 @@ class Device(BaseHTTPRequestHandler):
         elif route.path=='/api/upload-begin':
             if path in d.files:
                 assert path in ('/books/BOOKS.IDX','/music/INDEX.TXT') and q['base']==ws.sha(d.files[path])
-            d.staged=b''
+            d.resuming = q.get('resume')=='1'
+            start = int(q.get('offset',0))
+            if d.resuming:
+                assert d.resume and path.endswith(('.TXT','.MP3')) and not path.endswith('INDEX.TXT')
+                if start:
+                    assert start==len(d.files[tmp])
+            d.staged=d.files[tmp] if start else b''
             d.started.append(path)
             body='OK BEGIN\nstored='+path+'\n'
+            if d.resuming:
+                body+=f'done={start}\n'
         elif route.path=='/api/upload-chunk':
-            assert len(d.staged)==int(q['offset']) and 0<len(data)<=4096
+            assert len(d.staged)==int(q['offset']) and 0<len(data)<=(32768 if d.resuming else 4096)
+            if d.resuming:
+                d.requests.append((len(d.staged),len(data)))
+                if getattr(d,'cut',False):
+                    d.cut=False
+                    d.files[tmp]=d.staged+data[:8192]
+                    self.close_connection=True
+                    return
             d.staged+=data
             body=f'OK CHUNK\ndone={len(d.staged)}\n'
         elif route.path=='/api/upload-verified':
@@ -59,6 +75,8 @@ class Device(BaseHTTPRequestHandler):
             if d.interrupt and path.endswith(('.IDX','INDEX.TXT')):
                 self.send_error(500)
                 return
+            if d.resuming:
+                d.files.pop(tmp,None)
             d.files[path]=d.staged
             body='OK FINISH'
         else:
@@ -79,6 +97,61 @@ def reject(fn):
     except (ValueError,RuntimeError,OSError):
         return
     raise AssertionError('Expected rejection')
+
+
+def exercise_resume(d,link,root,music):
+    d.resume,d.requests,d.cut = 1,[],True
+    section = 'music' if music else 'books'
+    source = (ws.core.default_music_source if music else ws.core.default_books_source)(root)
+    source.mkdir(exist_ok=True)
+    file = source / ('Resume.mp3' if music else 'Resume.txt')
+    payload = (bytes([255,251]) if music else b'AB') + b'z'*131071
+    file.write_bytes(payload)
+    tmp = '/'+section+'/ABVXUP.TMP'
+    index = '/'+section+('/INDEX.TXT' if music else '/BOOKS.IDX')
+    def preview():
+        with books.batch(link):
+            if music:
+                return books.preview_music(link,root,[ws.sha(file.name.encode())])
+            return books.preview(link,root)
+    plan = preview()
+    item = next(i for i in plan[section] if i['source']==file.name)
+    msgs=[]
+    def sync():
+        books.apply(link,root,plan,[item['id']],msgs.append)
+    old = d.files.get(index)
+    reject(sync)
+    assert d.files[tmp]==payload[:8192] and d.files.get(index)==old
+    plan=preview()
+    d.identity='bbbbbbbbbbbb'
+    reject(sync)
+    d.identity='123456abcdef'
+    d.free=42
+    reject(sync)
+    d.free=8000000
+    file.write_bytes(payload[:-1]+b'y')
+    reject(sync)
+    file.write_bytes(payload)
+    assert len(d.requests)==1
+    d.requests.clear()
+    if not music:
+        d.files[tmp]=b'!'*8192
+    sync()
+    start=8192 if music else 0
+    assert d.requests[0][0]==start and max(n for _,n in d.requests)==32768
+    assert sum(n for _,n in d.requests)==len(payload)-start
+    assert d.files['/'+section+'/'+item['name']]==payload and tmp not in d.files
+    assert any('Resuming at' in m for m in msgs)==music
+    # Loss of the final acknowledgement can leave a complete but unpublished stage.
+    file.write_bytes(payload+b'1')
+    d.files[tmp]=file.read_bytes()
+    plan=preview()
+    item=next(i for i in plan[section] if i['source']==file.name)
+    d.requests.clear()
+    sync()
+    assert not d.requests and d.files['/'+section+'/'+item['name']]==file.read_bytes()
+    file.unlink()
+    print(section,'interruption, device, low space, source, prefix, final ACK PASS')
 
 
 with tempfile.TemporaryDirectory() as work:
@@ -223,6 +296,7 @@ with tempfile.TemporaryDirectory() as work:
         assert d.started.count('/music/M0002.MP3')==1 and not music_preview()['music']
         assert two['line'].isascii() and two['line'].encode() in d.files[index] and b'KEEP.MP3|Keep' in d.files[index]
         print('Music over HOME: selection, same-size collision, dedup, stale plan, low space, recovery PASS')
+        exercise_resume(d,ws.connection(cfg),root,True)
         d.shutdown()
     print('Books over HOME: reviewed selection, TLS reuse, duplicates, interruption and recovery PASS')
 
@@ -237,5 +311,6 @@ with tempfile.TemporaryDirectory() as work:
         books.apply(link,root,plan,[plan['music'][0]['id']],lambda _:None)
         assert len(d.clients)==2 and d.files['/music/M0001.MP3']==a
         assert d.files['/music/INDEX.TXT']==b'M0001.MP3|A\n'
+        exercise_resume(d,link,root,False)
         d.shutdown()
 print('Music over DIRECT loopback: empty card, one socket per batch PASS')

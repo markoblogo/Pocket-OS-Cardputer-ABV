@@ -1,3 +1,4 @@
+#include "chat_view.h"
 #include "pocket_ai.h"
 #include "session.h"
 #include "narration.h"
@@ -7,6 +8,7 @@
 namespace pocket_ai {
 static std::unique_ptr<Session> chat;
 
+static int firstLine = 0;
 static bool autoSpeak = true;
 static bool unsaved = false;
 static bool voiceFailed = false;
@@ -31,6 +33,7 @@ static bool preference(bool write) {
 }
 
 bool enter() {
+    firstLine = 0;
     if (!unsaved) preference(false);
     voiceFailed = false;
     chat.reset(new(std::nothrow) Session);
@@ -43,6 +46,12 @@ void leave() {
     chat.reset();
 }
 
+void scroll(int direction) {
+    if (chat->busy) return;
+    const int next = firstLine + direction;
+    if (next >= 0 && next <= ChatView(chat->question,chat->answer).last()) firstLine = next;
+}
+
 void key(char c) {
     if (c == '\t') {
         autoSpeak = !autoSpeak;
@@ -52,6 +61,7 @@ void key(char c) {
         return;
     }
     if (c == '\n') {
+        firstLine = 0;
         narration::stop();
         voiceFailed = false;
     }
@@ -77,45 +87,23 @@ bool update(uint8_t voiceVolume) {
 void draw(LGFX_Sprite& c, uint16_t bg, uint16_t fg, uint16_t accent) {
     const auto& s = *chat;
     c.fillScreen(bg);
-    c.setTextColor(accent,bg);
-    c.setTextSize(1);
-    c.setCursor(6,5);
-    c.printf("POCKET AI / USTM-1  TAB Voice %s", autoSpeak ? "ON" : "OFF");
-    c.setTextColor(fg,bg);
-    c.setCursor(6,20);
-    c.printf("> %s", s.question[0] ? s.question : "Try: How are you doing today?");
-    const char* text = s.answer;
-    if (!*text) text = s.busy ? "Thinking..." : s.question[0] ? "(no reply)" : "English chat / one turn at a time";
-    // Use large print when the complete answer fits three rows.
-    const char* lines[16]{};
-    auto wrap = [&](int width) {
-        const char* line = text;
-        int rows = 0;
-        while (*line && rows < 16) {
-            lines[rows++] = line;
-            if (strlen(line) <= size_t(width)) break;
-            int split = width;
-            while (split > 0 && line[split] != ' ') --split;
-            line += split ? split+1 : width;
-        }
-        return rows;
-    };
-    int rows = wrap(19);
-    const bool large = s.question[0] && rows <= 3;
-    if (!large) rows = wrap(38);
-    const int columns = large ? 19 : 38;
-    c.setTextSize(large ? 2 : 1);
-    int start = rows > 5 ? rows-5 : 0;
-    for (int i=start; i<rows; ++i) {
-        c.setCursor(6,34+(i-start)*(large ? 17 : 10));
-        int width = i+1 < rows ? int(lines[i+1]-lines[i]) : columns;
-        c.printf("%.*s", width > columns ? columns : width, lines[i]);
-    }
-    c.setTextSize(1);
-    c.setTextColor(accent,bg);
-    c.drawFastHLine(6,88,228,accent);
     c.setTextSize(2);
-    c.setCursor(6,95);
+    c.setTextColor(accent,bg);
+    c.setCursor(6,2);
+    c.printf("POCKET AI   VOX %s",autoSpeak ? "ON" : "OFF");
+    const char* answer = *s.answer ? s.answer : s.busy ? "Thinking..." :
+                         *s.question ? "(no reply)" : "Try: How are you doing today?";
+    const ChatView view(s.question,answer);
+    // Follow output during generation, then start at the beginning for reading.
+    const int top = s.busy ? view.last() : firstLine;
+    for (int i=top; i<view.count && i<top+ChatView::visible; ++i) {
+        c.setCursor(6,21+(i-top)*17);
+        c.setTextColor(i<view.questions ? accent : fg,bg);
+        c.printf("%.*s",view.lines[i].length,view.lines[i].text);
+    }
+    c.setTextColor(fg,bg);
+    c.drawFastHLine(6,90,228,accent);
+    c.setCursor(6,94);
     // 19 cells at 2x, including prompt and cursor. Keep all 32 input
     // characters in the session even when only the tail is visible.
     const size_t len = strlen(s.input);
@@ -123,13 +111,18 @@ void draw(LGFX_Sprite& c, uint16_t bg, uint16_t fg, uint16_t accent) {
     c.printf("%s %s%s", scroll ? "<" : ">", s.input + (scroll ? len-16 : 0), s.busy ? "" : "_");
     c.setTextSize(1);
     c.setTextColor(fg,bg);
-    c.setCursor(6,118);
-    c.print(unsaved ? "Voice not saved   TAB Toggle  GO Exit" :
-            voiceFailed ? "Voice failed    ENTER Send  GO Exit" :
-            s.busy ? "ENTER Stop                  GO Exit" :
-            narration::state() != narration::State::Idle ? "ENTER Stop/send   DEL Edit    GO Exit" :
-            s.limited ? "Limit reached   ENTER Send  GO Exit" :
-                        "ENTER Send      DEL Edit    GO Exit");
+    c.setCursor(6,114);
+    if (unsaved || voiceFailed) {
+        c.setTextSize(2);
+        c.print(unsaved ? "Voice not saved" : "Voice failed");
+    } else {
+        if (view.last() && !s.busy) c.printf("Fn Up/Down %d/%d   ",top+1,view.last()+1);
+        c.print("TAB Voice");
+        c.setCursor(6,125);
+        c.print(s.busy ? "ENTER Stop   GO Exit" :
+                s.limited ? "Limit reached   ENTER Send  GO Exit" :
+                "ENTER Send/Stop   DEL Edit   GO Exit");
+    }
     c.pushSprite(0,0);
 }
 }

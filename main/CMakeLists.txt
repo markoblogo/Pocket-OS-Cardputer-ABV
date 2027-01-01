@@ -4,6 +4,7 @@ idf_component_register(
         "speech/synth.cpp"
         "narration.cpp"
         "video_player.cpp"
+        "gallery.cpp"
         "emulator_media.cpp"
         "games_app.cpp"
         "games_core.cpp"

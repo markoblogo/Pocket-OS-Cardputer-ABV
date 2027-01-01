@@ -1,6 +1,7 @@
 """Reviewed additive book and music transfer. No SD mirror retirement or client-provided paths."""
 import re
 import io
+import hashlib
 import time
 
 import abvx_companion as core
@@ -10,6 +11,7 @@ INDEX = 'BOOKS.IDX'
 MAX_INDEX = 1024 * 1024
 MAX_TEXT = 32 * 1024 * 1024
 CHUNK = 4096
+BATCH = 8 * CHUNK
 
 
 def verify_timeout(size):
@@ -33,8 +35,10 @@ def prepare(path):
 
 def inventory(link, section='books'):
     folder = '/' + section
-    name_index, backup = ('INDEX.TXT','INDEX.BAK') if section == 'music' else (INDEX,'BOOKS.BAK')
+    name_index, backup = ('INDEX.TXT','INDEX.BAK') if section != 'books' else (INDEX,'BOOKS.BAK')
     info = link.status(True)
+    if info.get('upload') == 'OPEN':
+        raise ValueError('Upload still open. After a disconnect, reopen Transfer or wait 45 seconds and preview again.')
     if info.get('upload') != 'IDLE' or int(info.get('free', -1)) < 0:
         raise ValueError('Insert SD and finish any active transfer.')
     if info.get(section) != '1' or info.get('sha256') != '1':
@@ -120,34 +124,71 @@ def preview(link, root):
                 same=same, duplicates=duplicate, skipped=skipped, base=sha(index), exists=INDEX in sizes)
 
 
-def send(link, name, data, report, base=None, *, section='books', track=None):
+def checkpoint(link, section, sizes, chosen, source):
+    """Reuse only bytes that match the current selection on the reviewed device."""
+    length = sizes.get('ABVXUP.TMP', 0)
+    candidates = [i for i in chosen if 0 < length <= i['size']]
+    if not candidates:
+        return None, 0
+    digest = link.call('download', path=f'/{section}/ABVXUP.TMP', digest=1,
+                       limit=64, timeout=verify_timeout(length)).decode()
+    if not re.fullmatch('[a-f0-9]{64}', digest):
+        raise ValueError('Invalid checkpoint digest. Preview again.')
+    for item in candidates:
+        data = source(item)
+        with (data.open('rb') if section != 'books' else io.BytesIO(data)) as stream:
+            prefix = hashlib.sha256()
+            remaining = length
+            while remaining:
+                piece = stream.read(min(65536, remaining))
+                if not piece:
+                    raise ValueError('Source changed during resume.')
+                prefix.update(piece)
+                remaining -= len(piece)
+            if prefix.hexdigest() == digest:
+                return item, length
+    return None, 0
+
+
+def send(link, name, data, report, base=None, *, section='books', track=None, resume=False, start=0):
     path = '/' + section + '/' + name
     size = track['size'] if track else len(data)
     expected = track['id'] if track else sha(data)
-    options = {'music':1} if track else {}
+    options = {'music':1} if track and section == 'music' else {}
+    if resume:
+        options.update(resume=1, offset=start)
+    step = BATCH if resume else CHUNK
     started = time.monotonic()
     reply = link.call('upload-begin', b'', path=path, size=size, timeout=100, **options, **({'base':base} if base else {})).decode()
     if not reply.startswith('OK BEGIN\n') or parse_fields(reply).get('stored') != path:
         raise ValueError('Media upload rejected')
+    if resume and parse_fields(reply).get('done') != str(start):
+        raise ValueError('Checkpoint changed. Preview again.')
     try:
         with (data.open('rb') if track else io.BytesIO(data)) as stream:
-            for offset in range(0, size, CHUNK):
-                chunk = stream.read(min(CHUNK, size-offset))
-                if len(chunk) != min(CHUNK, size-offset):
+            if start:
+                report(f'{name} · Resuming at {start} of {size} bytes')
+                stream.seek(start)
+            for offset in range(start, size, step):
+                chunk = stream.read(min(step, size-offset))
+                if len(chunk) != min(step, size-offset):
                     raise ValueError('Source changed during transfer.')
                 ack = link.call('upload-chunk', chunk, path=path, offset=offset, total=size, timeout=20).decode()
                 if not ack.startswith('OK CHUNK\n') or parse_fields(ack).get('done') != str(offset+len(chunk)):
                     raise ValueError('Bad upload offset')
-                if offset % (16*CHUNK) == 0:
+                if (offset-start) % (16*CHUNK) == 0 or offset+len(chunk) == size:
                     report(f'{name} · {100*(offset+len(chunk))//size}%')
             if stream.read(1):
                 raise ValueError('Source grew during transfer.')
         sent = time.monotonic()
         if link.call('upload-verified', b'', path=path, size=size, sha256=expected, timeout=verify_timeout(size)).strip() != b'OK FINISH':
             raise ValueError('Upload not confirmed')
-        if track:
-            report(f"{name} · {size/1024/max(sent-started,.001):.1f} KiB/s · verify {time.monotonic()-sent:.1f}s")
+        if track or resume:
+            report(f"{name} · {(size-start)/1024/max(sent-started,.001):.1f} KiB/s · verify {time.monotonic()-sent:.1f}s")
     except Exception:
+        if resume:
+            report('Transfer incomplete. Reopen Transfer or wait 45 seconds, then preview and sync again.')
+            raise
         try:
             if link.status().get('path') == path:
                 link.call('upload-abort', b'', path=path)
@@ -251,26 +292,33 @@ def apply(link, root, plan, selected, report=print):
         replace = {item['name'] for item in chosen}
         lines = [line for line in index.decode().splitlines() if line.partition('|')[0].upper() not in replace]
         catalog = ('\n'.join(lines + [item['line'] for item in chosen])+'\n').encode()
-        if len(catalog) > MAX_INDEX or sum(i['size']+4096 for i in chosen)+len(catalog)+65536 > int(info['free']):
-            raise ValueError('Not enough SD space or catalog too large.')
         files = tracks(root) if music else {}
-        for item in chosen:
-            if not item['size']:
-                continue
-            report(item['title'])
+        def source_data(item):
             if music:
                 path = files.get(sha(item['source'].encode()))
                 if not path or path.is_symlink() or path.stat().st_size != item['size']:
                     raise ValueError('Track changed. Preview again.')
-                send(link, item['name'], path, report, section='music', track=item)
-            else:
-                source = core.default_books_source(root)
-                if source.is_symlink():
-                    raise ValueError('Books Source changed.')
-                data, *_ = prepare(source / item['source'])
-                if sha(data) != item['id']:
-                    raise ValueError('Book changed. Preview again.')
-                send(link, item['name'], data, report)
+                return path
+            source = core.default_books_source(root)
+            if source.is_symlink():
+                raise ValueError('Books Source changed.')
+            data, *_ = prepare(source / item['source'])
+            if sha(data) != item['id']:
+                raise ValueError('Book changed. Preview again.')
+            return data
+
+        resume = info.get('resume') == '1'
+        first, offset = checkpoint(link, section, sizes, chosen, source_data) if resume else (None, 0)
+        required = sum(i['size']+4096 for i in chosen) + len(catalog) + 65536 - offset
+        if len(catalog) > MAX_INDEX or required > int(info['free']):
+            raise ValueError('Not enough SD space or catalog too large.')
+        # Consume the single per-directory checkpoint before starting another item.
+        for item in sorted(chosen, key=lambda item: item is not first):
+            if not item['size']:
+                continue
+            report(item['title'])
+            send(link, item['name'], source_data(item), report, section=section,
+                 track=item if music else None, resume=resume, start=offset if item is first else 0)
         send(link, index_name, catalog, report, plan['base'] if plan['exists'] else None, section=section)
         if link.call('download', path=f'/{section}/'+index_name, limit=MAX_INDEX, timeout=100) != catalog:
             raise ValueError('Catalog read-back failed. Preview again.')

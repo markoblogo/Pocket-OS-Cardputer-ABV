@@ -10,7 +10,7 @@
 <div class="shell" hidden>
   <aside class="rail">
     <div class="brand">ABV<span>x</span></div>
-    <div class="version">MAC COMPANION / 0.3.0-rc8</div>
+    <div class="version">MAC COMPANION / 0.3.0-rc9</div>
     <nav class="nav"><a class="active" href="#device">01 DEVICE</a><a href="#activity">02 ACTIVITY</a><a href="#content">03 CONTENT</a><a href="#firmware">04 FIRMWARE</a></nav>
     <div class="rail-state"><div><i id="railLed" class="led"></i><span id="railLabel">SCANNING</span></div><div id="railPath" class="tiny">Looking for ABVx SD...</div></div>
   </aside>
@@ -186,7 +186,7 @@
 <dialog id="wifiDialog">
   <div class="actions"><strong>Wi-Fi sync</strong><button class="end" id="wifiClose">Close</button></div>
   <div class="actions"><label>Transfer <select id="wifiMode"><option value="direct">DIRECT</option><option value="home">HOME</option></select></label>
-    <label>Send <select id="wifiSection"><option value="sync">Sync &amp; OTA</option><option value="books">Books</option><option value="music">Music</option></select></label></div>
+    <label>Send <select id="wifiSection"><option value="sync">Sync &amp; OTA</option><option value="books">Books</option><option value="music">Music</option><option value="video">Video</option><option value="gallery">Gallery</option></select></label></div>
   <p id="directHelp">Join the WPA2 network shown on ADV.</p>
   <div id="homeFields" hidden>
     <div class="actions">
@@ -834,10 +834,13 @@ setInterval(refresh, 2200);
         <button class="btn" id="videoMove" disabled>Move files</button>
         <span id="videoResult" role="status"></span></div>
     </details>
-  <section class="channel" id="simpleVoice"><span class="index">04</span><h2>Voice</h2>
+  <section class="channel" id="simpleGallery"><span class="index">04</span><h2>Gallery</h2><small>JPG · PNG · WEBP / SD</small>
+    <div class="rowActions"><button id="galleryFolder" title="Open Gallery Source in Finder">Folder</button>
+    <button class="btn primary" id="simpleSyncGallery" disabled>Sync photos</button></div></section>
+  <section class="channel" id="simpleVoice"><span class="index">05</span><h2>Voice</h2>
    <small>DIRECT · For HOME use Wi-Fi</small><div class="rowActions" id="simpleVoiceActions"></div></section>
   <details id="deviceTools"><summary>Device &nbsp; / &nbsp; Firmware · Notes · Clock</summary><div class="simple-extra" id="simpleExtra"></div></details>
-  <div class="controls"><div id="simpleJob" role="status">Ready</div><button hidden id="virtualSD" title="Prepare music, books and video from local folders for the emulator only">Sync virtual SD</button><button id="showLog" aria-controls="simpleLog" aria-expanded="false">Log</button></div>
+  <div class="controls"><div id="simpleJob" role="status">Ready</div><button hidden id="virtualSD" title="Prepare music, books, video and photos from local folders for the emulator only">Sync virtual SD</button><button id="showLog" aria-controls="simpleLog" aria-expanded="false">Log</button></div>
   <details id="simpleLog"><summary hidden>Operation log</summary></details>`;
   document.body.append(root);
   function move(id, target, label) {const node=el(id);if(!node)return;el(target).append(node);if(label)node.textContent=label;return node;}
@@ -881,7 +884,7 @@ setInterval(refresh, 2200);
   section.onchange=()=>{
     resetLink();
     el('otaHint').parentElement.hidden=update.hidden=section.value!=='sync';
-    hint.textContent=section.value==='books'?'Books Source → ADV · Preview to select titles.':'';
+    hint.textContent=section.value==='books'?'Books Source → ADV · Preview to select titles.':['video','gallery'].includes(section.value)?'Refresh Virtual SD after edits, then preview.':'';
     loadMusic();
   };
   const mode=el('wifiMode'), ota=el('otaDialog'), update=el('updateWiFi');
@@ -891,7 +894,7 @@ setInterval(refresh, 2200);
   function updateState(){
     const v=selectedBuild();
     const eligible=v?.tested && v.ota===true;
-    update.disabled=checking||!plan||!!plan.books||!!plan.music||!online||!eligible;
+    update.disabled=checking||!plan||!!plan.books||!!plan.music||!!plan.visual||!online||!eligible;
     el('otaHint').textContent=eligible?'Firmware · '+v.version+' · ADV '+v.adv.slice(0,12):'Select a tested OTA build in Firmware.';
   }
   function forget(id){
@@ -1024,9 +1027,10 @@ setInterval(refresh, 2200);
   }
   rows.onchange=()=>{
     const chosen=new Set(choices());
-    const media=plan?.books||plan?.music;
+    const media=plan?.books||plan?.music||plan?.visual;
     const total=media?.reduce((sum,b)=>sum+(chosen.has(b.id)?b.size:0),0)||0;
-    const full=media&&total+65536>plan.free;
+    // Only the job can credit a verified partial upload.
+    const full=media&&!plan.visual&&total+65536>plan.free;
     if(media)hint.textContent=full?'Not enough SD space':chosen.size+' selected · '+fmt(total)+' + catalog';
     el('applyWiFi').disabled=checking||!plan||!chosen.size||!!full;
   };
@@ -1050,9 +1054,9 @@ setInterval(refresh, 2200);
     const gen=++linkGeneration;
     clearTimeout(linkTimer);
     checking=true;
-    if(section.value==='books')payload.section='books';
+    if(['books','video','gallery'].includes(section.value))payload.section=section.value;
     if(ids){payload.section='music';payload.tracks=ids;picker.open=false;picker.inert=true}
-    hint.textContent=ids?'Comparing tracks…':payload.section?'Comparing books…':'Reading inventory…';
+    hint.textContent=ids?'Comparing tracks…':payload.section==='books'?'Comparing books…':payload.section?'Reading Virtual SD…':'Reading inventory…';
     try{
       const result=await api('/api/wifi/preview',{method:'POST',body:JSON.stringify(payload)});
       if(gen!==linkGeneration||!wifi.open){forget(result.plan.id);return}
@@ -1088,6 +1092,16 @@ setInterval(refresh, 2200);
           details.append(summary,document.createTextNode(files.join(' · ')));
           rows.append(details);
         }
+      }
+      if(plan.visual){
+        hint.textContent+=' · '+(plan.visual.length?'Selected items adopt the folders shown.':'No selectable files.');
+        if(plan.skipped.length)hint.textContent+=' Use a card reader above 32 MiB · '+plan.skipped.join(', ');
+        for(const item of plan.visual){
+          const from=item.previous.length?item.previous.join(' + ')+' → ':'';
+          row(item.id,(item.size?'+ '+fmt(item.size):'Verify')+' · '+from+item.title);
+          rows.lastElementChild.className='wifiBook';
+        }
+        return;
       }
       const media=plan.books||plan.music;
       if(media){
@@ -1196,10 +1210,10 @@ setInterval(refresh, 2200);
   compact('refreshBtn','','Refresh device status','refresh');
   compact('playlistToggle','Lists','Manage video playlists','list');
   compact('showLog','Log','Operation log','log');
-  for(const [kind,name] of [['Music','music'],['Books','books'],['Video','videos']]){
+  for(const [kind,name] of [['Music','music'],['Books','books'],['Video','videos'],['Gallery','photos']]){
     compact('simpleSync'+kind,'SD','Sync '+name+' to physical SD','sync');
   }
-  compact('virtualSD','Virtual SD','Sync music, books and video to the emulator only');
+  compact('virtualSD','Virtual SD','Sync music, books, video and photos to the emulator only');
   move('musicDrop','simpleMusic'); move('musicProgress','simpleMusic');
   move('bookDrop','simpleBooks'); move('bookProgress','simpleBooks');
   for(const [id,drop] of [['simpleMusic','musicDrop'],['simpleBooks','bookDrop']]){
@@ -1289,6 +1303,18 @@ setInterval(refresh, 2200);
   el('videoCreate').onclick=()=>library('create',{name:el('videoName').value.trim()});
   from.onchange=showClips;
   el('videoMove').onclick=()=>library('move',{from:from.value,to:to.value,files:[...files.querySelectorAll('input:checked')].map(x=>x.value)});
+  el('galleryFolder').onclick=async()=>{
+    try { await api('/api/gallery-folder',{method:'POST',body:'{}'}); }
+    catch(e){toast(e.message,true)}
+  };
+  el('simpleSyncGallery').onclick=async()=>{
+    el('simpleSyncGallery').disabled=true;
+    try {
+      const result=await api('/api/sync-gallery',{method:'POST',body:'{}'});
+      toast(result.message);
+    } catch(e){toast(e.message,true)}
+    finally {await refresh()}
+  };
   el('simpleSyncVideo').onclick=async()=>{
     el('simpleSyncVideo').disabled=true;
     try {
@@ -1322,9 +1348,10 @@ setInterval(refresh, 2200);
     el('simpleConnectionHelp').textContent=!actualStatus?'Checking devices…':ready?'SD mounted':hasUSB?'USB connected':'No device connected';
     el('simpleSD').classList.toggle('on',ready);
     el('simpleUSB').classList.toggle('on',hasUSB);
-    el('sdInfo').textContent=ready?sd.music+' tracks · '+sd.books+' books · '+sd.notes+' notes':'Books & MP3 via Wi-Fi · Video via SD';
+    el('sdInfo').textContent=ready?sd.music+' tracks · '+sd.books+' books · '+sd.notes+' notes':'Books & MP3 via Wi-Fi · Video & Gallery via SD';
     el('freeSD').textContent=ready?fmt(sd.free)+' free':'';
     el('spaceUsed').style.width=(ready&&sd.total?100*sd.used/sd.total:0)+'%';
+    el('simpleSyncGallery').disabled=!ready||running;
     el('simpleSyncVideo').disabled=!ready||running;el('simpleSyncMusic').disabled=!ready||running;el('simpleSyncBooks').disabled=!ready||running;
     el('simpleJob').textContent=!actualStatus?'Waiting for Companion…':running?'Operation in progress. Keep the device connected.':state.includes('FAIL')||state.includes('ERROR')?'Failed · Check log':state.includes('DONE')||state.includes('SUCCESS')?'Done':'Ready';
     const output=el('terminal').textContent;if(output!==lastTerminal){if(/FAILED|ERROR/.test(state))el('simpleLog').open=true;lastTerminal=output;}

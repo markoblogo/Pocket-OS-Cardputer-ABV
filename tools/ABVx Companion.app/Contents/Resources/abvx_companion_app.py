@@ -30,6 +30,7 @@ from plaud_routes import PlaudRoutes
 import firmware_versions as versions
 import wifi_sync
 import wifi_books
+import wifi_visual
 import time
 from needle_intent_adapter import build_intent_adapter
 
@@ -194,14 +195,15 @@ class AppState:
                 if self.snapshot()["state"] == "RUNNING":
                     raise RuntimeError("Wait for the current job")
                 section = payload.pop('section', 'sync')
-                if section not in ('sync','books','music'):
+                if section not in ('sync','books','music','video','gallery'):
                     raise ValueError('Unknown Wi-Fi section')
                 tracks = payload.pop('tracks', None) if section == 'music' else None
                 save = payload.get('mode') == 'remember'
                 link = wifi_sync.connection({**payload, 'mode':'home'} if save else payload)
                 if section != 'sync':
                     with wifi_books.batch(link):
-                        plan = (wifi_books.preview_music(link, core.local_root(), tracks)
+                        plan = (wifi_visual.preview(link, section) if section in wifi_visual.EXT else
+                                wifi_books.preview_music(link, core.local_root(), tracks)
                                 if section == 'music' else wifi_books.preview(link, core.local_root()))
                 else:
                     plan, _, _ = wifi_sync.inspect(link, core.local_root(), BACKUP_ROOT)
@@ -240,14 +242,16 @@ class AppState:
                     or payload.get("confirm") is not True):
                 raise RuntimeError("Preview ADV and confirm first")
             _, _, link, plan = preview
-            if 'books' in plan or 'music' in plan:
+            if 'visual' in plan or 'books' in plan or 'music' in plan:
                 actions = payload.get('actions')
-                allowed = {item['id'] for item in plan.get('music', plan.get('books'))}
+                allowed = {item['id'] for item in plan.get('visual', plan.get('music', plan.get('books')))}
                 if (ota or set(payload) != {'id', 'confirm', 'actions'} or not isinstance(actions, list)
                         or not actions or any(not isinstance(a,str) or a not in allowed for a in actions)
                         or len(actions) != len(set(actions))):
                     raise RuntimeError("Select items from the preview")
-                self.start("WI-FI", partial(wifi_books.apply, link, core.local_root(), plan, actions))
+                job = (partial(wifi_visual.apply, link, plan, actions) if "visual" in plan else
+                       partial(wifi_books.apply, link, core.local_root(), plan, actions))
+                self.start("WI-FI", job)
             elif ota:
                 if set(payload) != {"id", "confirm", "version", "sha256"} or PLAUD.busy():
                     raise RuntimeError("Select a tested version and finish any capture")
@@ -630,6 +634,22 @@ class Handler(BaseHTTPRequestHandler):
                         str(Path(__file__).parent/"emulator/prepare_media.py"), "--refresh",
                         "--fat-runtime", str(PLAUD.runtime/"fat-runtime")])
                 self._json(202, {"ok": True})
+            elif route.path == "/api/gallery-folder":
+                if self._read_json():
+                    raise ValueError("Gallery uses a fixed local folder")
+                import prepare_gallery
+                folder = core.local_root() / prepare_gallery.SOURCE
+                if folder.is_symlink():
+                    raise ValueError("Invalid gallery folder")
+                folder.mkdir(parents=True, exist_ok=True)
+                subprocess.run(["/usr/bin/open", str(folder)], check=True)
+                self._json(200, {"ok": True})
+            elif route.path == "/api/sync-gallery":
+                if self._read_json():
+                    raise ValueError("Select the connected SD")
+                sd = core.resolve_sd(SD_OVERRIDE)
+                STATE.start("SYNC GALLERY", [sys.executable, str(Path(__file__).with_name("prepare_gallery.py")), "--sd", str(sd)])
+                self._json(202, {"ok": True, "message": "Preparing gallery for SD"})
             elif route.path == "/api/sync-video":
                 sd = core.resolve_sd(SD_OVERRIDE)
                 STATE.start("SYNC VIDEO", [sys.executable, str(Path(__file__).with_name("prepare_video.py")), "--sd", str(sd)])
