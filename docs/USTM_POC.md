@@ -18,6 +18,11 @@ There is no command execution, network access or file I/O in the chat module.
 3. Enter during generation stops the reply. GO exits and frees the buffers.
    Each prompt starts fresh. Tab toggles speech and saves only the preference.
 
+In RC9 the question and reply share four large
+rows. Generation follows the latest text. When it ends, the view returns
+to the beginning. Hold Fn and use Up / Down to read the rest one row at
+a time. Plain semicolon and period still type punctuation.
+
 The model uses greedy decoding, up to 32 ASCII input characters and 32 output
 tokens per turn. Its 64-token attention window uses 16 KiB for the KV cache,
 24 KiB for recurrent state and about 7.5 KiB for the core. Allow extra space

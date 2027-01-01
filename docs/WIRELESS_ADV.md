@@ -49,7 +49,7 @@ wireless firmware installation.
   uses HTTP inside the temporary WPA2 network.
 - Both modes use the same reviewed TXT, Voice backup and clock operations.
   Reconnect and preview again after an interruption. Go stops Transfer.
-  Use [Books](COMPANION_DESKTOP.md#wireless-books) for selected titles. RC8 adds [selected MP3s](COMPANION_DESKTOP.md#wireless-music). Use the reader for video.
+  Use [Books](COMPANION_DESKTOP.md#wireless-books) for selected titles. RC8 adds [selected MP3s](COMPANION_DESKTOP.md#wireless-music). RC9 adds selected videos and photos from Virtual SD.
 
 If Discovery finds the saved device but TLS resets, Companion retries
 opening the connection once before sending any HTTP request. This retry
@@ -153,3 +153,40 @@ Reads cannot establish write reliability. Verify each staged file from SD
 before renaming. Restore the original clock before catalog publication and
 on cleanup. See [first HOME measurements](HARDWARE_ACCEPTANCE.md) for a short MP3. Sustained throughput remains open.
 Follow [the test sequence](SMOKE_TEST.md#wireless-music) before release.
+
+## Resumable media
+
+RC9 protocol for HOME and DIRECT. An idle storage status with
+`resume=1` lets Companion opt in for managed MP3 and book payloads. Legacy
+peers keep 4 KiB requests.
+The RC9 pair also requires `video=1` or `gallery=1` for the
+corresponding section. Payload names are the first eight uppercase SHA-256
+digits followed by .PAV or .JPG. Companion checks full digests before reuse.
+Only after selected files verify does it publish INDEX.TXT with a base digest
+for existing catalogs and read back the result. The device uses the same
+recovery journal as Books, scoped to each media directory. Nothing is replayed in the background.
+
+1. Repeat Preview and Sync. Recheck device, source, catalog and capacity.
+   Inspect the size and SHA-256 of the reserved `ABVXUP.TMP` in the folder.
+   Match it to the beginning of a selected source, using converted bytes for
+   books. Count only a verified match toward available space and send it first.
+2. Begin with `resume=1` and the offset, including zero for new files. ADV
+   requires the exact staged length for nonzero offsets. Companion checks
+   the returned `done` before sending. A complete stage can go straight to
+   verification. Each POST carries up to 32 KiB through one 4 KiB buffer.
+   The main loop writes each block before the HTTP task reuses the buffer.
+3. A broken body preserves complete writes. Session timeout or leaving Transfer
+   also closes the file. The next attempt checks the actual SD bytes even if an
+   acknowledgement was lost. Finish requires full SHA-256 read-back before
+   rename. Catalog updates keep their existing journal.
+
+Mac HTTP loopback with a synthetic 1 MiB payload, connection reuse, 5 ms
+injected delay per request and a final in-memory hash, median of three runs:
+
+| Payload per POST | Data requests | Elapsed including begin and finish |
+| --- | ---: | ---: |
+| 4 KiB | 256 | 1.812 s |
+| 32 KiB | 32 | 0.239 s |
+
+This isolates request overhead. Radio, TLS, SD and display costs require a
+[separate physical test](SMOKE_TEST.md#resumable-media).

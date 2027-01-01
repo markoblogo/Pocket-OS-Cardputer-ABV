@@ -1,3 +1,4 @@
+#include "book_publish.h"
 #include "video_player.h"
 #include <M5Unified.hpp>
 #include <cstdio>
@@ -34,6 +35,7 @@ static bool loadList(bool boot) {
     selected = 0;
     clips.clear();
     status = "";
+    if (!book_publish::recover("/sdcard/video/INDEX.TXT","/sdcard/video/ABVXIDX.BAK")) return false;
     FILE* f = fopen("/sdcard/video/INDEX.TXT", "rb");
     if (!f) return false;
     char line[128];

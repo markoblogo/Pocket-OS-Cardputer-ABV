@@ -53,7 +53,11 @@
 #include "splash_runs.h"
 #include "video_sd.h"
 #include "music_memory.h"
+#include "upload_stream.h"
 #include "flashlight.h"
+#include "gallery.h"
+#include "media_list.h"
+#include "sleep_timer.h"
 #include "games_app.h"
 #include "plaud_app.h"
 #ifdef POCKET_USTM
@@ -179,7 +183,7 @@ bool settings_cast_editing = false;
 bool settings_cast_edit_host = false;
 std::string settings_cast_edit_buffer;
 
-enum class ConnectionUploadOp { None, Begin, Chunk, Finish, Abort, Inspect, MusicDigest };
+enum class ConnectionUploadOp { None, Begin, Chunk, Finish, Abort, Pause, Inspect, MusicDigest };
 std::string connection_pending_digest;
 std::string pending_catalog_base, upload_catalog_base;
 uint64_t connection_free_bytes = 0;
@@ -207,13 +211,14 @@ uint32_t connection_upload_last_activity_ms = 0;
 
 LGFX_Sprite canvas(&M5.Display);
 
-enum class Screen { Launcher, Dashboard, MusicList, MusicInfo, MusicPlaying, ReaderList, ReaderView, ReaderSpeed, NotesList, NotesView, NotesEdit, NotesDeleteConfirm, RecorderList, RecorderRecording, RecorderPlaying, RecorderDeleteConfirm, TimeApp, FilesList, FilesInfo, FilesDeleteConfirm, Randomizer, HabitsList, HabitsStats, HabitsManage, HabitsEdit, HabitsDisableConfirm, Settings, Connections, InboxList, InboxDetail, GnssLab, Running, Plaud, Games, Message, VideoList, VideoPlaying, BootVideo, PocketAI, Flashlight };
+enum class Screen { Launcher, Dashboard, MusicList, MusicInfo, MusicPlaying, ReaderList, ReaderView, ReaderSpeed, NotesList, NotesView, NotesEdit, NotesDeleteConfirm, RecorderList, RecorderRecording, RecorderPlaying, RecorderDeleteConfirm, TimeApp, FilesList, FilesInfo, FilesDeleteConfirm, Randomizer, HabitsList, HabitsStats, HabitsManage, HabitsEdit, HabitsDisableConfirm, Settings, Connections, InboxList, InboxDetail, GnssLab, Running, Plaud, Games, Message, VideoList, VideoPlaying, BootVideo, PocketAI, Flashlight, Gallery, Quick, Monitor };
 constexpr int FLASHLIGHT_INDEX = 15;
 #ifdef POCKET_USTM
-constexpr int LAUNCHER_APP_COUNT = FLASHLIGHT_INDEX + 2;
+constexpr int GALLERY_INDEX = FLASHLIGHT_INDEX + 2;
 #else
-constexpr int LAUNCHER_APP_COUNT = FLASHLIGHT_INDEX + 1;
+constexpr int GALLERY_INDEX = FLASHLIGHT_INDEX + 1;
 #endif
+constexpr int LAUNCHER_APP_COUNT = GALLERY_INDEX + 1;
 enum class Key { None, Up, Down, Left, Right, Ok, Back, Home, One, Two, Backspace };
 enum class VolumeMode { Mute = 0, Mid = 1, Loud = 2 };
 enum class SpeedMode { OneWord = 0, TwoWords = 1, Line = 2 };
@@ -357,6 +362,12 @@ VolumeMode volume_mode = VolumeMode::Mid;
 uint32_t last_input_ms = 0;
 bool display_off = false;
 Flashlight flashlight;
+int brightness = 35; // previous default was 90/255
+SleepTimer sleep_timer;
+uint64_t monitor_total = 0, monitor_free = 0;
+bool monitor_sd = false;
+int quick_row = 0;
+bool quick_changed = false;
 uint8_t brightness_before_light = 0;
 bool display_dim = false;
 bool dirty = true;
@@ -818,6 +829,7 @@ void saveConfig()
     }
     applyPowerSavePreset();
     fprintf(f, "THEME=%s\n", themeName());
+    fprintf(f, "BRIGHTNESS=%d\n", brightness);
     fprintf(f, "SOUND=%s\n", soundName());
     fprintf(f, "TIMEOUT=%s\n", timeoutName());
     fprintf(f, "POWER=%d\n", power_save ? 1 : 0);
@@ -846,6 +858,10 @@ void loadConfig()
         std::string s = line;
         while (!s.empty() && (s.back() == '\n' || s.back() == '\r')) s.pop_back();
         if (s.rfind("THEME=", 0) == 0) setThemeByName(s.substr(6));
+        else if (s.rfind("BRIGHTNESS=", 0) == 0) {
+            const int level = atoi(s.c_str()+11);
+            if (level >= 10 && level <= 100) brightness = level;
+        }
         else if (s.rfind("SOUND=", 0) == 0) setSoundByName(s.substr(6));
         else if (s.rfind("TIMEOUT=", 0) == 0) setTimeoutByName(s.substr(8));
         else if (s.rfind("POWER=", 0) == 0) power_save = s.substr(6) == "1";
@@ -1019,7 +1035,7 @@ KeyEvent pollKey()
 
 void setBrightnessNormal()
 {
-    M5.Display.setBrightness(90);
+    M5.Display.setBrightness((brightness * 255 + 50) / 100);
     display_off = false;
     display_dim = false;
 }
@@ -1040,7 +1056,7 @@ void drawSplash()
         }
     }
     for (int b = 0; b <= 100; b += 10) {
-        M5.Display.setBrightness(b);
+        M5.Display.setBrightness(b * brightness * 255 / 10000);
         M5.delay(25);
     }
     M5.delay(650);
@@ -2477,7 +2493,10 @@ bool loadSelectedBook(std::string* err = nullptr)
         if (err) *err = st.st_size <= 0 ? "empty file" : std::string("stat: ") + std::strerror(errno);
         return false;
     }
-    if (static_cast<size_t>(st.st_size) > MAX_BOOK_BYTES) {
+    // Wrapping allocates a string per word AND line, plus vector growth.
+    // Even a 16 KiB book can exhaust internal RAM before reaching the file cap.
+    constexpr size_t inline_book_bytes = 1024;
+    if (static_cast<size_t>(st.st_size) > inline_book_bytes) {
         reader_streaming = true;
         reader_stream_path = path;
         reader_stream_file_size = static_cast<size_t>(st.st_size);
@@ -3162,7 +3181,7 @@ void formatTenthsSeconds(uint32_t ms, char* out, size_t out_len)
 
 void applyVolume()
 {
-    int vol = 180;
+    int vol = sound_mode == SoundMode::Mid ? 180 : soundVolume();
     if (volume_mode == VolumeMode::Mute || sound_mode == SoundMode::Off) vol = 0;
     else if (volume_mode == VolumeMode::Loud) vol = 255;
     M5.Speaker.setVolume(vol);
@@ -4213,6 +4232,17 @@ void openLauncherApp(int index)
         screen = Screen::Plaud;
         blockInput(250);
     }
+    else if (index == GALLERY_INDEX) {
+        if (connection_httpd || connection_upload_active || playing || journey.active()) {
+            showMessage("GALLERY", "Stop audio / Transfer / Journey"); return;
+        }
+        if (!initSd()) { showMessage("GALLERY", "Insert SD"); return; }
+        media_list::reset();
+        gallery::enter();
+        screen = Screen::Gallery;
+        blockInput(200);
+        dirty = true;
+    }
     else if (index == FLASHLIGHT_INDEX) {
         // An EOF or decoder error must not bypass the light's brightness restore.
         if (playing || music_autostart_pending) stopPlayback();
@@ -4237,6 +4267,7 @@ void openLauncherApp(int index)
         if (connection_httpd || connection_upload_active) { showMessage("VIDEO", "Stop Transfer"); return; }
         if (playing || journey.active()) { showMessage("VIDEO", "Stop audio / Journey"); return; }
         if (!initSd()) { showMessage("VIDEO", "Insert SD"); return; }
+        media_list::reset();
         video::scan(false);
         screen = Screen::VideoList;
         blockInput(250);
@@ -4373,12 +4404,92 @@ void drawCyberAccent()
     // be reintroduced centrally without touching every screen.
 }
 
+void refreshMonitorStorage()
+{
+    monitor_sd = !playing && !connection_upload_active && !journey.active() &&
+                 sdUsage(&monitor_total,&monitor_free) && monitor_total >= monitor_free;
+}
+
+void drawMonitor()
+{
+    const auto* app = esp_app_get_description();
+    const auto caps = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
+    const auto kib = [](size_t bytes) { return unsigned(bytes/1024); };
+    canvas.fillScreen(uiBg());
+    canvas.setTextSize(2);
+    canvas.setTextColor(uiFg(),uiBg());
+    canvas.setCursor(6,3);
+    canvas.print("SYSTEM");
+    drawBatteryWidget(166,5);
+    canvas.setTextSize(2);
+    canvas.setTextColor(uiAccent(),uiBg());
+    canvas.setCursor(6,24);
+    canvas.printf("%.19s",app->version);
+    canvas.setTextColor(uiFg(),uiBg());
+    canvas.setCursor(6,44);
+    canvas.printf("RAM FREE %u KiB",kib(heap_caps_get_free_size(caps)));
+    canvas.setCursor(6,63);
+    canvas.printf("LARGEST  %u KiB",kib(heap_caps_get_largest_free_block(caps)));
+    canvas.setCursor(6,82);
+    canvas.printf("MIN FREE %u KiB",kib(heap_caps_get_minimum_free_size(caps)));
+    canvas.setCursor(6,101);
+    if (monitor_sd) canvas.printf("SD FREE %.10s",formatBytes(monitor_free).c_str());
+    else canvas.print(playing || connection_upload_active || journey.active() ? "SD BUSY" : "SD UNAVAILABLE");
+    canvas.setTextSize(1);
+    canvas.setCursor(6,122);
+    canvas.print("OK REFRESH SD   GO BACK");
+    canvas.pushSprite(0,0);
+}
+
+void drawSleepTime(int x,int y)
+{
+    const unsigned left=sleep_timer.seconds(M5.millis());
+    canvas.setCursor(x,y);
+    if (left) canvas.printf("%02u:%02u",left/60,left%60);
+    else canvas.print("OFF");
+}
+
+void drawQuick()
+{
+    canvas.fillScreen(uiBg());
+    canvas.setTextColor(uiFg(), uiBg());
+    canvas.setTextSize(2);
+    canvas.setCursor(6, 4);
+    canvas.print("QUICK");
+    drawBatteryWidget(166, 5);
+    const char* labels[] = {"BRIGHT", "VOLUME", "WI-FI", "LIGHT", "SLEEP", "SYSTEM"};
+    const int first = std::clamp(quick_row-2,0,2);
+    canvas.setTextSize(2);
+    canvas.setCursor(88,4);
+    canvas.printf("%d/6",quick_row+1);
+    for (int i=first; i<first+4; ++i) {
+        const int y = 26 + 23*(i-first);
+        const bool active = quick_row == i;
+        if (active) canvas.fillRect(3,y-2,234,20,uiFg());
+        canvas.setTextColor(active ? uiBg() : uiFg(),active ? uiFg() : uiBg());
+        canvas.setCursor(6,y);
+        canvas.printf("%c %s",active ? '>' : ' ',labels[i]);
+        canvas.setCursor(132,y);
+        if (!i) canvas.printf("%d%%",brightness);
+        else if (i==1) canvas.print(volume_mode==VolumeMode::Mute || sound_mode==SoundMode::Off ?
+                                     "OFF" : volume_mode==VolumeMode::Loud ? "MAX" : soundName());
+        else if (i==4) drawSleepTime(132,y);
+        else canvas.print(i==2 ? "TRANSFER" : "OPEN");
+    }
+    canvas.setTextSize(1);
+    canvas.setTextColor(uiFg(),uiBg());
+    canvas.setCursor(6,122);
+    canvas.print(quick_row==4 ? "< > SET   OK OFF   1 TEST 1 MIN   GO" : quick_row<2 ? "< > ADJUST    OK NEXT    GO BACK" : "OK OPEN    GO BACK");
+    canvas.pushSprite(0,0);
+}
+
 void drawLauncher()
 {
     static const char* labels[] = {"[#] LISTEN", "[=] READ", "[+] WRITE", "[o] VOICE", "[~] TIME", "[*] FILES", "[?] DECIDE", "[x] ROUTINES", "[%] SETTINGS", "[~] TRANSFER", "[>] INBOX", "[^] JOURNEY", "[P] PLAUD", "[G] GAMES", "[>] VIDEO", "[F] FLASHLIGHT"
 #ifdef POCKET_USTM
         , "[A] POCKET AI"
 #endif
+        , "[*] GALLERY"
     };
     constexpr int launcher_count = sizeof(labels) / sizeof(labels[0]);
     static_assert(launcher_count == LAUNCHER_APP_COUNT, "Launcher count must match navigation");
@@ -4406,52 +4517,46 @@ void drawLauncher()
     canvas.setCursor(8, 106);
     canvas.printf("2/S RESUME %s", resumeName());
     canvas.setCursor(8, 122);
-    canvas.print("OK OPEN  D DASH  R/N/M  F LIGHT");
+    canvas.print("OK OPEN D DASH R/N/M Q QUICK F LIGHT");
     canvas.pushSprite(0, 0);
 }
+
+void drawMusicUtf8Line(int x, int y, const std::string& text, int max_cols,
+                       bool animate, uint16_t color, uint16_t background);
 
 void drawDashboard()
 {
     canvas.fillScreen(uiBg());
     drawCyberAccent();
-    canvas.setTextSize(2);
-    canvas.setTextColor(uiFg(), uiBg());
-    canvas.setCursor(8, 8);
-    canvas.print("DASH");
-    drawBatteryWidget(166, 8);
-
     char clock_text[16];
-    formatHMS(elapsedClockSeconds(), clock_text, sizeof(clock_text));
-    canvas.setTextSize(3);
-    canvas.setTextColor(uiAccent(), uiBg());
-    canvas.setCursor(42, 30);
-    canvas.print(clock_text);
-
-    int done_count = 0;
-    for (const auto& h : habits) if (h.done) ++done_count;
-    const int habit_total = static_cast<int>(habits.size());
-    const int habit_pct = habit_total > 0 ? (done_count * 100) / habit_total : 0;
-
+    formatHMS(elapsedClockSeconds(),clock_text,sizeof(clock_text));
+    canvas.setTextColor(uiFg(),uiBg());
+    canvas.setTextSize(2);
+    canvas.setCursor(6,2);
+    canvas.printf("DASH %s",clock_text);
+    drawBatteryWidget(166,4);
+    int done = 0;
+    for (const auto& h : habits) if (h.done) ++done;
+    const int total = int(habits.size());
+    canvas.setTextSize(2);
+    canvas.setTextColor(uiAccent(),uiBg());
+    canvas.setCursor(6,19);
+    canvas.printf("RESUME %s",resumeName());
+    canvas.setCursor(6,36);
+    canvas.printf("TODAY %d/%d %d%%",done,total,total ? done*100/total : 0);
+    const std::string labels[] = {dashboardMusicName(),dashboardBookName(),
+                                  dashboardNoteName(),dashboardRecordingName()};
+    for (int i=0; i<4; ++i) {
+        const int y = 53+i*17;
+        canvas.setCursor(6,y);
+        canvas.setTextColor(uiAccent(),uiBg());
+        canvas.print("MBNV"[i]);
+        drawMusicUtf8Line(30,y,labels[i],16,false,uiFg(),uiBg());
+    }
     canvas.setTextSize(1);
-    canvas.setTextColor(uiAccent(), uiBg());
-    canvas.setCursor(8, 64);
-    canvas.printf("RESUME %-8s OK", resumeName());
-    canvas.setCursor(8, 76);
-    canvas.printf("TODAY %d/%d  %d%%", done_count, habit_total, habit_pct);
-
-    canvas.setCursor(8, 88);
-    canvas.printf("M %.15s", dashboardMusicName().c_str());
-
-    canvas.setTextSize(1);
-    canvas.setTextColor(uiDim(), uiBg());
-    canvas.setCursor(8, 102);
-    canvas.printf("B %.15s", dashboardBookName().c_str());
-    canvas.setCursor(124, 102);
-    canvas.printf("N %.10s", dashboardNoteName().c_str());
-    canvas.setCursor(8, 114);
-    canvas.printf("V %.15s", dashboardRecordingName().c_str());
-    canvas.setCursor(8, 124);
-    canvas.print("1 LISTEN 2 READ 3 WRITE GO BACK");
+    canvas.setTextColor(uiFg(),uiBg());
+    canvas.setCursor(6,123);
+    canvas.print("OK RESUME 1 LISTEN 2 READ 3 WRITE GO");
     canvas.pushSprite(0, 0);
 }
 
@@ -4468,10 +4573,9 @@ void drawRandomizer()
     int result_x = std::max(0, (SCREEN_W - static_cast<int>(canvas.textWidth(random_result.c_str()))) / 2);
     canvas.setCursor(result_x, 50);
     canvas.print(random_result.c_str());
-    canvas.setTextSize(1);
-    canvas.setTextColor(uiDim(), uiBg());
-    canvas.setCursor(8, 98);
-    canvas.print("HIST ");
+    canvas.setTextSize(2);
+    canvas.setTextColor(uiFg(), uiBg());
+    canvas.setCursor(6, 96);
     for (size_t i = 0; i < random_history.size(); ++i) {
         if (i) canvas.print(" ");
         canvas.print(random_history[i].c_str());
@@ -4548,18 +4652,15 @@ void drawInboxDetail()
         InboxEventView ev = parseInboxEvent(inbox_entries[inbox_cursor]);
         canvas.setTextSize(2);
         canvas.setTextColor(uiAccent(), uiBg());
-        canvas.setCursor(8, 38);
+        canvas.setCursor(8, 28);
         canvas.printf("%.10s", ev.type.c_str());
-        canvas.setTextSize(1);
-        canvas.setTextColor(uiDim(), uiBg());
-        canvas.setCursor(8, 64);
-        canvas.printf("time %s", ev.stamp.empty() ? "-" : ev.stamp.c_str());
         canvas.setTextColor(uiFg(), uiBg());
-        canvas.setCursor(8, 84);
-        canvas.printf("%.32s", ev.detail.c_str());
-        if (ev.detail.size() > 32) {
-            canvas.setCursor(8, 98);
-            canvas.printf("%.32s", ev.detail.c_str() + 32);
+        drawMusicUtf8Line(8,46,ev.stamp.empty() ? "-" : ev.stamp,18,true,uiFg(),uiBg());
+        const auto lines = wrapUtf8TextColumns(ev.detail,18);
+        for (int i=0; i<3 && i<int(lines.size()); ++i) {
+            std::string text = lines[i];
+            if (i==2) for (size_t j=3;j<lines.size();++j) text+=" "+lines[j];
+            drawMusicUtf8Line(8,65+18*i,text,18,true,uiFg(),uiBg());
         }
     }
     canvas.setTextSize(1);
@@ -4583,7 +4684,8 @@ void drawHabitsList()
     canvas.setTextSize(1);
     canvas.setTextColor(uiAccent(), uiBg());
     canvas.setCursor(8, 28);
-    canvas.printf("DAY %d  %d/%d  %d%%", habit_day, done_count, static_cast<int>(habits.size()), pct);
+    canvas.setTextSize(2);
+    canvas.printf("D%d %d/%d %d%%", habit_day, done_count, static_cast<int>(habits.size()), pct);
     if (habits.empty()) {
         canvas.setTextSize(2);
         canvas.setTextColor(uiFg(), uiBg());
@@ -4601,7 +4703,7 @@ void drawHabitsList()
         canvas.setTextSize(2);
         for (int i = start; i < end; ++i) {
             const auto& h = habits[i];
-            canvas.setCursor(8, 38 + (i - start) * 24);
+            canvas.setCursor(8, 48 + (i - start) * 21);
             canvas.setTextColor(i == habits_cursor ? uiBg() : uiFg(), i == habits_cursor ? uiFg() : uiBg());
             canvas.printf("%c[%c] %.11s", i == habits_cursor ? '>' : ' ', h.done ? 'x' : ' ', h.title.c_str());
         }
@@ -4628,26 +4730,28 @@ void drawHabitsStats()
     int total_done = 0;
     int total_possible = std::max(1, days * static_cast<int>(habits.size()));
     int rows = std::min(3, static_cast<int>(habits.size()));
-    canvas.setTextSize(1);
-    canvas.setTextColor(uiAccent(), uiBg());
-    canvas.setCursor(8, 28);
-    canvas.printf("WINDOW < %dD >", days);
     canvas.setTextSize(2);
+    canvas.setTextColor(uiAccent(), uiBg());
+    canvas.setCursor(8, 26);
+    canvas.printf("WINDOW < %dD >", days);
     for (int i = 0; i < rows; ++i) {
         int done = habitDoneCount(habits[i].id, start_day, habit_day);
         int streak = habitStreak(habits[i].id);
         total_done += done;
-        canvas.setCursor(8, 44 + i * 22);
+        canvas.setCursor(8, 45 + i * 19);
         canvas.setTextColor(uiFg(), uiBg());
-        canvas.printf("%.7s %d/%d S%d", habits[i].title.c_str(), done, days, streak);
+        char stats[36];
+        snprintf(stats,sizeof(stats)," %d/%d S%d",done,days,streak);
+        canvas.printf("%.*s%s",std::max(0,18-int(strlen(stats))),habits[i].title.c_str(),stats);
     }
     for (int i = rows; i < static_cast<int>(habits.size()); ++i) {
         total_done += habitDoneCount(habits[i].id, start_day, habit_day);
     }
+    canvas.setTextSize(2);
+    canvas.setTextColor(uiAccent(), uiBg());
+    canvas.setCursor(8, 103);
+    canvas.printf("%d/%d %d%%",total_done,total_possible,(total_done*100)/total_possible);
     canvas.setTextSize(1);
-    canvas.setTextColor(uiDim(), uiBg());
-    canvas.setCursor(8, 106);
-    canvas.printf("TOTAL %d/%d %d%%", total_done, total_possible, (total_done * 100) / total_possible);
     canvas.setCursor(8, 122);
     canvas.print("< / >  7D/30D/365D  GO BACK");
     canvas.pushSprite(0, 0);
@@ -4663,15 +4767,16 @@ void drawHabitsManage()
     canvas.setCursor(8, 8);
     canvas.print("MANAGE");
     for (int i = 0; i < 4; ++i) {
-        canvas.setCursor(8, 32 + i * 20);
+        canvas.setCursor(8, 28 + i * 18);
         canvas.setTextColor(i == habits_manage_cursor ? uiBg() : uiFg(), i == habits_manage_cursor ? uiFg() : uiBg());
         canvas.printf("%c %s", i == habits_manage_cursor ? '>' : ' ', items[i]);
     }
-    canvas.setTextSize(1);
-    canvas.setTextColor(uiDim(), uiBg());
-    canvas.setCursor(8, 112);
-    if (!habits.empty()) canvas.printf("SEL %.14s", habits[habits_cursor].title.c_str());
+    canvas.setTextSize(2);
+    canvas.setTextColor(uiAccent(), uiBg());
+    canvas.setCursor(8,102);
+    if (!habits.empty()) canvas.printf("%.18s", habits[habits_cursor].title.c_str());
     else canvas.print("NO HABITS");
+    canvas.setTextSize(1);
     canvas.setCursor(8, 122);
     canvas.print("OK SELECT       GO BACK");
     canvas.pushSprite(0, 0);
@@ -4684,10 +4789,8 @@ void drawHabitsDisableConfirm()
     canvas.setTextColor(uiFg(), uiBg());
     canvas.setCursor(8, 10);
     canvas.print("DISABLE?");
+    drawMusicUtf8Line(8,42,pending_habit_name,18,true,uiFg(),uiBg());
     canvas.setTextSize(1);
-    canvas.setTextColor(uiAccent(), uiBg());
-    canvas.setCursor(8, 48);
-    canvas.printf("%.28s", pending_habit_name.c_str());
     canvas.setTextColor(uiDim(), uiBg());
     canvas.setCursor(8, 104);
     canvas.print("history kept on SD");
@@ -4706,7 +4809,7 @@ void drawHabitsEdit()
     canvas.print(habit_edit_renaming ? "RENAME" : "ADD HABIT");
     canvas.setTextSize(2);
     canvas.setCursor(8, 48);
-    std::string tail = habit_input.size() > 19 ? habit_input.substr(habit_input.size() - 19) : habit_input;
+    std::string tail = habit_input.size() > 17 ? habit_input.substr(habit_input.size() - 17) : habit_input;
     canvas.print(tail.c_str());
     canvas.print("_");
     canvas.setTextSize(1);
@@ -4719,9 +4822,6 @@ void drawHabitsEdit()
 }
 
 uint32_t nextUtf8Codepoint(const std::string& text, size_t& i);
-void drawMusicUtf8Line(int x, int y, const std::string& text, int max_cols,
-                       bool animate, uint16_t color, uint16_t background);
-
 void drawMusicList()
 {
     canvas.fillScreen(uiBg());
@@ -4782,16 +4882,10 @@ void drawMusicInfo()
         canvas.println("No track");
     } else {
         drawMusicUtf8Line(8, 36, music_info_title, 18, true, uiFg(), uiBg());
-        canvas.setTextSize(1);
-        canvas.setTextColor(uiDim(), uiBg());
-        canvas.setCursor(8, 62);
-        canvas.printf("FILE %.20s", music_info_file.c_str());
-        canvas.setCursor(8, 76);
-        canvas.printf("SIZE %.18s", music_info_size.c_str());
-        canvas.setCursor(8, 90);
-        canvas.printf("STATUS %.16s", music_info_status.c_str());
-        canvas.setCursor(8, 104);
-        canvas.printf("INDEX %d/%d", music_info_index, music_info_total);
+        drawMusicUtf8Line(8,56,music_info_file,18,true,uiFg(),uiBg());
+        canvas.setCursor(8,76);
+        canvas.printf("%.10s %d/%d",music_info_size.c_str(),music_info_index,music_info_total);
+        drawMusicUtf8Line(8,96,music_info_status,18,true,uiAccent(),uiBg());
     }
     canvas.setTextSize(1);
     canvas.setTextColor(uiDim(), uiBg());
@@ -4808,6 +4902,7 @@ void drawMusicPlaying()
     canvas.setTextColor(uiFg(), uiBg());
     canvas.setCursor(8, 8);
     canvas.println("LISTENING");
+    if (sleep_timer.minutes) drawSleepTime(166,8);
     std::string play_label = !override_music_path.empty() ? baseName(override_music_path) : (tracks.empty() ? "" : musicDisplayName(tracks[selected_track]));
     drawMusicUtf8Line(8, 34, play_label, 18, true, uiFg(), uiBg());
     canvas.setCursor(8, 58);
@@ -4825,7 +4920,7 @@ void drawMusicPlaying()
     canvas.setTextSize(1);
     canvas.setTextColor(uiDim(), uiBg());
     canvas.setCursor(8, 122);
-    canvas.print(journey.active() ? "J JOURNEY  OK/GO STOP  L/R TRACK" : "OK/GO STOP  UP/DN VOL  L/R TRACK");
+    canvas.print(journey.active() ? "J JOURNEY  OK/GO STOP  L/R TRACK" : "OK/GO STOP  U/D VOL L/R TRACK T SLEEP");
     canvas.pushSprite(0, 0);
 }
 
@@ -4859,8 +4954,8 @@ void drawNotesList()
         }
     }
     if (notes.empty()) {
-        canvas.setTextSize(1);
-        canvas.setTextColor(uiDim(), uiBg());
+        canvas.setTextSize(2);
+        canvas.setTextColor(uiFg(), uiBg());
         canvas.setCursor(8, 96);
         canvas.print("No notes yet");
     }
@@ -5271,6 +5366,10 @@ void drawNotesView()
     canvas.setTextColor(uiAccent(), uiBg());
     canvas.setCursor(8, 5);
     canvas.printf("%.12s %d/%d", active_note_name.c_str(), reader_lines.empty() ? 0 : reader_scroll + 1, static_cast<int>(reader_lines.size()));
+    if (sleep_timer.minutes) {
+        canvas.setTextSize(2);
+        drawSleepTime(166,2);
+    }
     canvas.setTextSize(2);
     canvas.setTextColor(uiFg(), uiBg());
     if (reader_lines.empty()) {
@@ -5287,7 +5386,8 @@ void drawNotesView()
     canvas.setTextSize(1);
     canvas.setTextColor(uiDim(), uiBg());
     canvas.setCursor(8, 122);
-    canvas.print(voice.message ? voice.message : voice.active ? "V Stop   L/R Page   GO List" :
+    if (voice.message) drawMusicUtf8Line(6,116,voice.message,19,true,uiFg(),uiBg());
+    else canvas.print(voice.active ? "V Stop   T Sleep   L/R Page   GO List" :
                       "V Voice U/D Line L/R Page 1 Edit GO");
     canvas.pushSprite(0, 0);
 }
@@ -5339,10 +5439,10 @@ void drawNotesDeleteConfirm()
     } else {
         canvas.print("NO NOTE");
     }
+    canvas.setTextSize(2);
+    canvas.setCursor(8, 84);
+    canvas.print("No undo");
     canvas.setTextSize(1);
-    canvas.setTextColor(uiDim(), uiBg());
-    canvas.setCursor(8, 88);
-    canvas.print("file only, no undo");
     canvas.setCursor(8, 122);
     canvas.print("OK DELETE       GO KEEP");
     canvas.pushSprite(0, 0);
@@ -5391,7 +5491,9 @@ void drawRecorderList()
     if (recordings.empty()) {
         canvas.setTextSize(1);
         canvas.setTextColor(uiDim(), uiBg());
-        canvas.setCursor(8, 104);
+        canvas.setTextSize(2);
+        canvas.setTextColor(uiFg(),uiBg());
+        canvas.setCursor(8, 82);
         canvas.print("No recordings yet");
     }
     canvas.setTextSize(1);
@@ -5412,12 +5514,10 @@ void drawRecorderDeleteConfirm()
     canvas.setTextColor(uiFg(), uiBg());
     canvas.setCursor(8, 42);
     canvas.printf("%.14s", pending_delete_name.c_str());
-    canvas.setTextSize(1);
-    canvas.setTextColor(uiDim(), uiBg());
-    canvas.setCursor(8, 72);
-    canvas.printf("%.28s", recordingMetaLine(pending_delete_name).c_str());
-    canvas.setCursor(8, 92);
+    drawMusicUtf8Line(8,66,recordingMetaLine(pending_delete_name),18,true,uiFg(),uiBg());
+    canvas.setCursor(8,92);
     canvas.print("No undo");
+    canvas.setTextSize(1);
     canvas.setCursor(8, 122);
     canvas.print("OK DELETE       GO KEEP");
     canvas.pushSprite(0, 0);
@@ -5435,14 +5535,14 @@ void drawRecorderRecording()
     canvas.printf("%.14s", active_recording_name.c_str());
     canvas.setTextSize(1);
     canvas.setTextColor(uiDim(), uiBg());
-    canvas.setCursor(158, 38);
+    canvas.setCursor(142, 12);
     canvas.printf("REQ %lus CAP %lus", static_cast<unsigned long>(rec_requested_seconds), static_cast<unsigned long>(rec_target_seconds));
     canvas.setTextSize(2);
     canvas.setCursor(8, 58);
     canvas.setTextColor(uiAccent(), uiBg());
     if (rec_save_pending) {
         canvas.print("SAVING");
-        canvas.setTextSize(1);
+        canvas.setTextSize(2);
         canvas.setCursor(8, 84);
         const uint32_t remaining = rec_save_due_ms > M5.millis() ? rec_save_due_ms - M5.millis() : 0;
         canvas.printf("SD SETTLE %lus", static_cast<unsigned long>((remaining + 999) / 1000));
@@ -5473,7 +5573,8 @@ void drawRecorderRecording()
         canvas.setCursor(8, 106);
         canvas.printf("CH %lu  TAKE %lu", static_cast<unsigned long>(rec_mic_chunks), static_cast<unsigned long>(rec_last_take));
     }
-    drawWaveform(pcm_chunk, 1);
+    // Keep the save countdown visible when capture has ended.
+    if (!rec_save_pending && !rec_write_error) drawWaveform(pcm_chunk, 1);
     canvas.setTextSize(1);
     canvas.setTextColor(uiDim(), uiBg());
     canvas.setCursor(8, 122);
@@ -5562,6 +5663,10 @@ void drawReaderView()
     } else {
         canvas.printf("%.14s %d/%d", active_book_name.c_str(), reader_lines.empty() ? 0 : reader_scroll + 1, static_cast<int>(reader_lines.size()));
     }
+    if (sleep_timer.minutes) {
+        canvas.setTextSize(2);
+        drawSleepTime(166,2);
+    }
     canvas.setTextSize(2);
     canvas.setTextColor(uiFg(), uiBg());
     if (reader_streaming) {
@@ -5583,8 +5688,9 @@ void drawReaderView()
     canvas.setTextSize(1);
     canvas.setTextColor(uiDim(), uiBg());
     canvas.setCursor(8, 122);
-    if (!reader_stream_status.empty()) canvas.printf("%.36s", reader_stream_status.c_str());
-    else canvas.print(voice.message ? voice.message : voice.active ? "V Stop   L/R Page   GO List" :
+    if (!reader_stream_status.empty()) drawMusicUtf8Line(6,116,reader_stream_status,19,true,uiFg(),uiBg());
+    else if (voice.message) drawMusicUtf8Line(6,116,voice.message,19,true,uiFg(),uiBg());
+    else canvas.print(voice.active ? "V Stop   T Sleep   L/R Page   GO List" :
                       "V Voice U/D Line L/R Page 1 Speed GO");
     canvas.pushSprite(0, 0);
 }
@@ -5770,7 +5876,7 @@ void drawTimeApp()
     if (time_mode == TimeMode::Clock) {
         formatHMS(elapsedClockSeconds(), buf, sizeof(buf));
         drawBigTime(buf, 48);
-        canvas.setTextSize(1);
+        canvas.setTextSize(2);
         canvas.setTextColor(uiAccent(), uiBg());
         canvas.setCursor(8, 96);
         canvas.printf("SET:%s  1 FIELD", timeFieldName());
@@ -5782,16 +5888,16 @@ void drawTimeApp()
         canvas.setTextColor(uiFg(), uiBg());
         canvas.setCursor(8, 52);
         canvas.print(buf);
-        canvas.setTextSize(1);
-        canvas.setTextColor(stopwatch_running ? uiAccent() : uiDim(), uiBg());
+        canvas.setTextSize(2);
+        canvas.setTextColor(stopwatch_running ? uiAccent() : uiFg(), uiBg());
         canvas.setCursor(8, 96);
         canvas.print(stopwatch_running ? "RUN" : "PAUSE");
     } else if (time_mode == TimeMode::Timer) {
         uint32_t sec = (timerDisplayMs() + 999) / 1000;
         snprintf(buf, sizeof(buf), "%02lu:%02lu:%02lu", static_cast<unsigned long>(sec / 3600), static_cast<unsigned long>((sec / 60) % 60), static_cast<unsigned long>(sec % 60));
         drawBigTime(buf, 48);
-        canvas.setTextSize(1);
-        canvas.setTextColor((timer_done || timer_running) ? uiAccent() : uiDim(), uiBg());
+        canvas.setTextSize(2);
+        canvas.setTextColor((timer_done || timer_running) ? uiAccent() : uiFg(), uiBg());
         canvas.setCursor(8, 96);
         int preset_min = timerPresetMinutes();
         if (preset_min > 0) canvas.printf("%s PRESET:%dm", timer_done ? "DONE" : (timer_running ? "RUN" : "SET"), preset_min);
@@ -5799,8 +5905,8 @@ void drawTimeApp()
     } else {
         formatHMS(alarm_seconds, buf, sizeof(buf));
         drawBigTime(buf, 48);
-        canvas.setTextSize(1);
-        canvas.setTextColor((alarm_enabled || alarm_ringing) ? uiAccent() : uiDim(), uiBg());
+        canvas.setTextSize(2);
+        canvas.setTextColor((alarm_enabled || alarm_ringing) ? uiAccent() : uiFg(), uiBg());
         canvas.setCursor(8, 96);
         canvas.printf("%s SET:%s", alarm_ringing ? "RING" : (alarm_enabled ? "ON" : "OFF"), timeFieldName());
     }
@@ -5851,13 +5957,11 @@ void drawFilesList()
     canvas.setTextColor(uiFg(), uiBg());
     canvas.setCursor(8, 8);
     canvas.printf("FILES %d/%d", file_entries.empty() ? 0 : files_cursor + 1, static_cast<int>(file_entries.size()));
-    canvas.setTextSize(1);
-    canvas.setTextColor(uiAccent(), uiBg());
-    canvas.setCursor(8, 30);
     std::string shown_path = filesDisplayPath(files_path);
-    canvas.printf("%.28s", shown_path.c_str());
+    drawMusicUtf8Line(8,26,shown_path,18,true,uiAccent(),uiBg());
+    canvas.setTextSize(1);
     uint64_t total = 0, free_b = 0;
-    canvas.setCursor(8, 40);
+    canvas.setCursor(8, 45);
     if (sdUsage(&total, &free_b) && total >= free_b) {
         canvas.printf("SD %s FREE USED %s", formatBytes(free_b).c_str(), formatBytes(total - free_b).c_str());
     } else {
@@ -5904,9 +6008,7 @@ void drawFilesDeleteConfirm()
     canvas.print("DELETE?");
     canvas.setTextColor(uiFg(), uiBg());
     canvas.setCursor(8, 42);
-    canvas.printf("%.14s", pending_delete_name.c_str());
-    canvas.setTextSize(1);
-    canvas.setTextColor(uiDim(), uiBg());
+    drawMusicUtf8Line(8,34,pending_delete_name,18,true,uiFg(),uiBg());
     struct stat st = {};
     canvas.setCursor(8, 70);
     if (!pending_delete_path.empty() && stat(pending_delete_path.c_str(), &st) == 0) {
@@ -5914,9 +6016,8 @@ void drawFilesDeleteConfirm()
     } else {
         canvas.print("SIZE ?");
     }
-    canvas.setCursor(8, 84);
-    std::string rel = filesDisplayPath(pending_delete_path);
-    canvas.printf("PATH %.26s", rel.c_str());
+    drawMusicUtf8Line(8,92,filesDisplayPath(pending_delete_path),18,true,uiFg(),uiBg());
+    canvas.setTextSize(1);
     canvas.setCursor(8, 122);
     canvas.print("OK DELETE       GO KEEP");
     canvas.pushSprite(0, 0);
@@ -5930,17 +6031,14 @@ void drawFilesInfo()
     canvas.setTextColor(uiFg(), uiBg());
     canvas.setCursor(8, 8);
     canvas.print("FILE INFO");
+    drawMusicUtf8Line(8,28,file_info_entry.name,18,true,uiAccent(),uiBg());
+    canvas.setTextColor(uiFg(),uiBg());
+    canvas.setCursor(8,46);
+    canvas.printf("TYPE %s",fileTypeLabel(file_info_entry).c_str());
+    canvas.setCursor(8,64);
+    canvas.printf("SIZE %s",file_info_entry.is_dir ? "-" : formatBytes(file_info_entry.size).c_str());
+    drawMusicUtf8Line(8,82,filesDisplayPath(file_info_entry.path),18,true,uiFg(),uiBg());
     canvas.setTextSize(1);
-    canvas.setTextColor(uiAccent(), uiBg());
-    canvas.setCursor(8, 32);
-    canvas.printf("NAME %.24s", file_info_entry.name.c_str());
-    canvas.setCursor(8, 46);
-    canvas.printf("TYPE %s", fileTypeLabel(file_info_entry).c_str());
-    canvas.setCursor(8, 60);
-    canvas.printf("SIZE %s", file_info_entry.is_dir ? "-" : formatBytes(file_info_entry.size).c_str());
-    canvas.setCursor(8, 74);
-    std::string rel = filesDisplayPath(file_info_entry.path);
-    canvas.printf("PATH %.26s", rel.c_str());
     canvas.setTextColor(uiDim(), uiBg());
     canvas.setCursor(8, 102);
     if (file_info_entry.is_dir) canvas.print("OK opens folder");
@@ -6050,7 +6148,7 @@ void drawSettings()
         else if (i == 3) canvas.printf("%c POWER %s", sel ? '>' : ' ', power_save ? "ON" : "OFF");
         else if (i == 4) {
             const char* value = (sel && settings_cast_editing && settings_cast_edit_host) ? settings_cast_edit_buffer.c_str() : cast_host;
-            canvas.printf("%c CAST HOST %s", sel ? '>' : ' ', value);
+            canvas.printf("%c IP %s",sel ? '>' : ' ',value + (strlen(value)>13 ? strlen(value)-13 : 0));
         } else if (i == 5) {
             char port_value[16];
             snprintf(port_value, sizeof(port_value), "%u", static_cast<unsigned int>(cast_port));
@@ -6064,9 +6162,13 @@ void drawSettings()
         else if (i == 7) canvas.printf("%c ABOUT", sel ? '>' : ' ');
         else if (i == 8) canvas.printf("%c CONNECTIONS", sel ? '>' : ' ');
         if (edit_row) {
-            canvas.setTextColor(uiDim(), uiBg());
-            canvas.setCursor(8, 106);
-            canvas.print("type text, OK to save");
+            canvas.fillRect(0,30,240,70,uiBg());
+            canvas.setTextColor(uiFg(),uiBg());
+            canvas.setCursor(8,34);
+            canvas.print(settings_cast_edit_host ? "CAST HOST" : "CAST PORT");
+            canvas.setCursor(8,60);
+            const auto& text = settings_cast_edit_buffer;
+            canvas.printf("%s_",text.c_str()+(text.size()>17 ? text.size()-17 : 0));
             break;
         }
     }
@@ -6160,7 +6262,7 @@ void sendHttpError(httpd_req_t* req, const char* endpoint, const char* reason, h
 
 bool isAllowedApiPath(const std::string& path)
 {
-    static const char* roots[] = {"/music", "/books", "/notes", "/rec", "/recs", "/cardputer", "/activities"};
+    static const char* roots[] = {"/music", "/books", "/notes", "/rec", "/recs", "/cardputer", "/activities", "/video", "/gallery"};
     if (path == "/") return true;
     for (const char* root : roots) {
         size_t n = std::strlen(root);
@@ -6433,13 +6535,17 @@ bool uploadPathAllowed(const std::string& api_path, std::string* parent_api, std
     }
     *parent_api = api_path.substr(0, slash);
     *filename = api_path.substr(slash + 1);
-    static const char* roots[] = {"/music", "/books", "/notes", "/rec", "/recs", "/cardputer"};
+    static const char* roots[] = {"/music", "/books", "/notes", "/rec", "/recs", "/cardputer", "/video", "/gallery"};
     bool direct_root = false;
     for (const char* root : roots) {
         if (*parent_api == root) {
             direct_root = true;
             break;
         }
+    }
+    if (upload_stream::visual(api_path) && !upload_stream::prepared(api_path) && *filename!="INDEX.TXT") {
+        snprintf(err, err_len, "invalid media target");
+        return false;
     }
     if (!direct_root) {
         snprintf(err, err_len, "root only");
@@ -6664,6 +6770,8 @@ struct UploadCheck {
 bool cancel_upload = false;
 video::VideoBus upload_bus;
 bool pending_music = false;
+bool pending_resume = false;
+bool resumable_session = false;
 int last_music_khz = 0;
 char music_digest[65] = {};
 
@@ -6679,6 +6787,8 @@ bool beginMusicBus()
 const char* uploadCatalog(const std::string& path)
 {
     if (path == "/music/INDEX.TXT") return MUSIC_INDEX_FILE;
+    if (path == "/gallery/INDEX.TXT") return "/sdcard/gallery/INDEX.TXT";
+    if (path == "/video/INDEX.TXT") return "/sdcard/video/INDEX.TXT";
     if (path == "/books/BOOKS.IDX") return BOOKS_INDEX_FILE;
     return nullptr;
 }
@@ -6700,6 +6810,7 @@ void cleanupUploadSession(bool remove_partial)
     connection_upload_done = 0;
     connection_upload_total = 0;
     connection_upload_session = false;
+    resumable_session = false;
     connection_upload_path.clear();
     connection_upload_original_name.clear();
     connection_upload_final_path.clear();
@@ -6775,13 +6886,13 @@ bool transferDigest(const std::string& path, char* hex, size_t* size);
 void processConnectionUploadOps()
 {
     if (!connection_upload_mutex || xSemaphoreTake(connection_upload_mutex, 0) != pdTRUE) return;
-    if (cancel_upload) cleanupUploadSession(true);
+    if (cancel_upload) cleanupUploadSession(!resumable_session);
     ConnectionUploadOp op = connection_pending_op;
     if (op == ConnectionUploadOp::None || connection_pending_done) {
         if (connection_upload_session && connection_upload_last_activity_ms &&
             M5.millis() - connection_upload_last_activity_ms > UPLOAD_SESSION_TIMEOUT_MS) {
-            cleanupUploadSession(true);
-            setConnectionStatus("upload-timeout", "aborted");
+            cleanupUploadSession(!resumable_session);
+            setConnectionStatus("upload-timeout", "closed");
         }
         xSemaphoreGive(connection_upload_mutex);
         return;
@@ -6806,10 +6917,12 @@ void processConnectionUploadOps()
         uint64_t total = 0;
         connection_sd_available = sdUsage(&total, &connection_free_bytes) && total >= connection_free_bytes;
         if (connection_sd_available && (!book_publish::recover(BOOKS_INDEX_FILE, BOOKS_PREVIOUS) ||
-                                        !book_publish::recover(MUSIC_INDEX_FILE, MUSIC_PREVIOUS)))
+                                        !book_publish::recover(MUSIC_INDEX_FILE, MUSIC_PREVIOUS) ||
+                                        !book_publish::recover("/sdcard/video/INDEX.TXT", "/sdcard/video/ABVXIDX.BAK") ||
+                                        !book_publish::recover("/sdcard/gallery/INDEX.TXT", "/sdcard/gallery/ABVXIDX.BAK")))
             connection_sd_available = false;
     } else if (op == ConnectionUploadOp::Begin) {
-        cleanupUploadSession(true);
+        cleanupUploadSession(!resumable_session);
         upload_catalog_base = pending_catalog_base;
         char path_err[64] = {};
         std::string stored_api;
@@ -6841,10 +6954,11 @@ void processConnectionUploadOps()
         if (ok) {
             const size_t slash = connection_pending_full_path.find_last_of('/');
             connection_upload_part_path = connection_pending_full_path.substr(0, slash + 1) + "ABVXUP.TMP";
-            unlink(connection_upload_part_path.c_str());
-            if (pending_music && stored_api.rfind("/music/", 0) == 0 && hasMp3Ext(stored_api))
+            resumable_session = pending_resume;
+            const size_t start = pending_resume ? connection_pending_offset : 0;
+            if (upload_stream::prepared(stored_api) || (pending_music && stored_api.rfind("/music/", 0) == 0 && hasMp3Ext(stored_api)))
                 ok = beginMusicBus();
-            FILE* f = ok ? fopen(connection_upload_part_path.c_str(), "wb") : nullptr;
+            FILE* f = ok ? upload_stream::openPart(connection_upload_part_path.c_str(), start) : nullptr;
             if (!f) {
                 ok = false;
                 err = "open part ";
@@ -6855,7 +6969,7 @@ void processConnectionUploadOps()
                 connection_upload_path = connection_pending_api_path;
                 connection_upload_original_name = connection_pending_original_name;
                 connection_upload_session = true;
-                connection_upload_done = 0;
+                connection_upload_done = static_cast<int>(start);
                 connection_upload_total = static_cast<int>(connection_pending_total);
                 connection_upload_active = true;
                 connection_upload_last_activity_ms = M5.millis();
@@ -6925,7 +7039,7 @@ void processConnectionUploadOps()
                 err = "size mismatch";
             }
         }
-        if (pending_music && connection_pending_digest.empty()) {
+        if ((pending_music || resumable_session || upload_stream::visual(connection_upload_path)) && connection_pending_digest.empty()) {
             ok = false;
             err = "verification required";
         }
@@ -6950,7 +7064,9 @@ void processConnectionUploadOps()
         }
         if (ok && !upload_catalog_base.empty()) {
             const char* catalog = uploadCatalog(connection_upload_path);
-            const char* previous = connection_upload_path == "/music/INDEX.TXT" ? MUSIC_PREVIOUS : BOOKS_PREVIOUS;
+            const char* previous = connection_upload_path == "/music/INDEX.TXT" ? MUSIC_PREVIOUS :
+                                   connection_upload_path == "/video/INDEX.TXT" ? "/sdcard/video/ABVXIDX.BAK" :
+                                   connection_upload_path == "/gallery/INDEX.TXT" ? "/sdcard/gallery/ABVXIDX.BAK" : BOOKS_PREVIOUS;
             char current[65] = {};
             size_t bytes = 0;
             if (connection_pending_digest.empty() || !catalog ||
@@ -6972,18 +7088,21 @@ void processConnectionUploadOps()
             connection_upload_done = static_cast<int>(connection_pending_total);
             connection_upload_total = static_cast<int>(connection_pending_total);
             connection_upload_session = false;
+            resumable_session = false;
             connection_upload_path.clear();
             connection_upload_original_name.clear();
             connection_upload_final_path.clear();
             connection_upload_part_path.clear();
             connection_upload_last_activity_ms = 0;
         }
+    } else if (op == ConnectionUploadOp::Pause) {
+        cleanupUploadSession(!resumable_session);
     } else if (op == ConnectionUploadOp::Abort) {
         cleanupUploadSession(true);
     }
 
     if (!ok && op != ConnectionUploadOp::Abort) {
-        cleanupUploadSession(true);
+        cleanupUploadSession(!resumable_session);
     }
     chunk_bytes = 0;
     connection_pending_error = err;
@@ -7134,14 +7253,14 @@ esp_err_t connectionStatusHandler(httpd_req_t* req)
     time_offset = connection_time_last_offset_min;
     portEXIT_CRITICAL(&connection_time_mux);
     const char* time_state = time_pending ? "PENDING" : (time_applied ? "APPLIED" : "NONE");
-    char storage[208] = {};
+    char storage[240] = {};
     size_t inspect = 0;
     if (getQueryUint(req, "storage", &inspect) && inspect == 1 && !connection_upload_session &&
         queueUploadOp(ConnectionUploadOp::Inspect, "/api/status")) {
         uint8_t mac[6] = {};
         esp_efuse_mac_get_default(mac);
         snprintf(storage, sizeof(storage),
-                 "device_id=%02x%02x%02x%02x%02x%02x\nsha256=1\nbooks=1\nmusic=1\nfree=%lld\nheap=%u\nlargest=%u\nminheap=%u\nmusic_khz=%d\n",
+                 "device_id=%02x%02x%02x%02x%02x%02x\nsha256=1\nbooks=1\nmusic=1\nresume=1\nvideo=1\ngallery=1\nfree=%lld\nheap=%u\nlargest=%u\nminheap=%u\nmusic_khz=%d\n",
                  mac[0], mac[1], mac[2], mac[3], mac[4], mac[5],
                  connection_sd_available ? static_cast<long long>(connection_free_bytes) : -1LL,
                  unsigned(heap_caps_get_free_size(MALLOC_CAP_8BIT)),
@@ -7187,6 +7306,8 @@ esp_err_t connectionListHandler(httpd_req_t* req)
     DIR* dir = nullptr;
     if (api_path != "/") {
         dir = opendir(full_path.c_str());
+        if (!dir && errno == ENOENT && (api_path=="/video" || api_path=="/gallery"))
+            return httpd_resp_sendstr(req,api_path=="/video" ? "OK LIST /video\nEND\n" : "OK LIST /gallery\nEND\n");
         if (!dir && errno == ENOENT && api_path == "/music") return httpd_resp_sendstr(req, "OK LIST /music\nEND\n");
         if (!dir && errno == ENOENT && (api_path == "/books" || api_path == "/notes")) {
             return httpd_resp_sendstr(req, api_path == "/books" ? "OK LIST /books\nEND\n" : "OK LIST /notes\nEND\n");
@@ -7353,10 +7474,11 @@ esp_err_t connectionDownloadHandler(httpd_req_t* req)
         return ESP_OK;
     }
     size_t digest_only = 0;
-    if (getQueryUint(req, "digest", &digest_only) && digest_only == 1 && (api_path.rfind("/books/", 0) == 0 || api_path.rfind("/music/", 0) == 0)) {
+    if (getQueryUint(req, "digest", &digest_only) && digest_only == 1 && (upload_stream::visual(api_path) || api_path.rfind("/books/", 0) == 0 || api_path.rfind("/music/", 0) == 0)) {
         char hex[65] = {};
         size_t bytes = 0;
-        if (api_path.rfind("/music/", 0) == 0 && hasMp3Ext(api_path)) {
+        if (upload_stream::visual(api_path) || (api_path.rfind("/music/", 0) == 0 && hasMp3Ext(api_path)) ||
+            api_path == "/music/ABVXUP.TMP" || api_path == "/books/ABVXUP.TMP") {
             if (connection_upload_session || st.st_size <= 0 || static_cast<size_t>(st.st_size) > MAX_UPLOAD_BYTES) {
                 sendHttpError(req, "/api/download", "unavailable");
                 return ESP_OK;
@@ -7572,6 +7694,14 @@ esp_err_t connectionUploadBeginHandler(httpd_req_t* req)
         sendHttpError(req, endpoint, "bad size");
         return ESP_OK;
     }
+    size_t resume = 0;
+    pending_resume = getQueryUint(req, "resume", &resume) && resume == 1;
+    connection_pending_offset = 0;
+    if (pending_resume && (!upload_stream::media(api_path) ||
+        !getQueryUint(req, "offset", &connection_pending_offset) || connection_pending_offset > total)) {
+        sendHttpError(req, endpoint, "bad resume");
+        return ESP_OK;
+    }
     size_t music = 0;
     pending_music = getQueryUint(req, "music", &music) && music == 1;
     char base[66] = {};
@@ -7587,7 +7717,7 @@ esp_err_t connectionUploadBeginHandler(httpd_req_t* req)
     setConnectionStatus(endpoint, "begin");
     httpd_resp_set_type(req, "text/plain");
     char reply[192];
-    snprintf(reply, sizeof(reply), "OK BEGIN\npath=%s\nstored=%s\n", api_path.c_str(), connection_pending_api_path.c_str());
+    snprintf(reply, sizeof(reply), "OK BEGIN\npath=%s\nstored=%s\ndone=%d\n", api_path.c_str(), connection_pending_api_path.c_str(), connection_upload_done);
     return httpd_resp_sendstr(req, reply);
 }
 
@@ -7601,50 +7731,46 @@ esp_err_t connectionUploadChunkHandler(httpd_req_t* req)
         sendHttpError(req, endpoint, "missing args");
         return ESP_OK;
     }
-    if (req->content_len <= 0 || static_cast<size_t>(req->content_len) > ((api_path.rfind("/books/", 0) == 0 || api_path.rfind("/music/", 0) == 0) ? 4096 : MAX_UPLOAD_CHUNK_BYTES) ||
-        total == 0 || total > MAX_UPLOAD_BYTES || offset + static_cast<size_t>(req->content_len) > total) {
+    const size_t limit = upload_stream::media(api_path) ? upload_stream::batch :
+        ((upload_stream::visual(api_path) || api_path.rfind("/books/", 0) == 0 || api_path.rfind("/music/", 0) == 0)
+         ? upload_stream::block : MAX_UPLOAD_CHUNK_BYTES);
+    if (!req->content_len || req->content_len > limit || total == 0 || total > MAX_UPLOAD_BYTES ||
+        offset > total || req->content_len > total - offset) {
         sendHttpError(req, endpoint, "bad chunk");
-        return ESP_OK;
+        return ESP_FAIL;
     }
-    char err[64] = {};
-    // One HTTP task; the handoff completes before another chunk can arrive.
     if (!connection_pending_chunk)
-        connection_pending_chunk = static_cast<uint8_t*>(heap_caps_malloc(4096, MALLOC_CAP_8BIT));
+        connection_pending_chunk = static_cast<uint8_t*>(heap_caps_malloc(upload_stream::block, MALLOC_CAP_8BIT));
     if (!connection_pending_chunk) {
-        queueUploadOp(ConnectionUploadOp::Abort, endpoint, 5000);
+        queueUploadOp(ConnectionUploadOp::Pause, endpoint, 5000);
         sendHttpError(req, endpoint, "buffer unavailable", HTTPD_500_INTERNAL_SERVER_ERROR);
         return ESP_FAIL;
     }
-    int remaining = req->content_len;
     connection_upload_active = true;
-    // The main loop owns the acknowledged offset and original total.
     setConnectionStatus(endpoint, "chunk recv");
-    bool ok = true;
-    int pos = 0, timeouts = 0;
-    while (remaining > 0) {
-        int got = httpd_req_recv(req, reinterpret_cast<char*>(connection_pending_chunk + pos), remaining);
-        if (got == HTTPD_SOCK_ERR_TIMEOUT && ++timeouts < 3) continue;
-        if (got <= 0) {
-            ok = false;
-            snprintf(err, sizeof(err), "recv failed");
-            break;
-        }
-        pos += got;
-        remaining -= got;
-        connection_dirty = true;
-    }
-    if (!ok) {
-        queueUploadOp(ConnectionUploadOp::Abort, endpoint, 5000);
-        sendHttpError(req, endpoint, err[0] ? err : "chunk failed", HTTPD_500_INTERNAL_SERVER_ERROR);
-        return ESP_OK;
-    }
     connection_pending_api_path = api_path;
-    connection_pending_offset = offset;
     connection_pending_total = total;
-    chunk_bytes = req->content_len;
-    if (!queueUploadOp(ConnectionUploadOp::Chunk, endpoint)) {
-        sendHttpError(req, endpoint, connection_pending_error.empty() ? "chunk failed" : connection_pending_error.c_str(), HTTPD_500_INTERNAL_SERVER_ERROR);
-        return ESP_OK;
+    int timeouts = 0;
+    const auto result = upload_stream::receive(connection_pending_chunk, req->content_len,
+        [&](uint8_t* out, size_t n) {
+            int got;
+            do {
+                got = httpd_req_recv(req, reinterpret_cast<char*>(out), n);
+            } while (got == HTTPD_SOCK_ERR_TIMEOUT && ++timeouts < 3);
+            return got;
+        },
+        [&](size_t n) {
+            connection_pending_offset = offset;
+            chunk_bytes = n;
+            if (!queueUploadOp(ConnectionUploadOp::Chunk, endpoint)) return false;
+            offset += n;
+            return true;
+        });
+    if (result != upload_stream::Result::Done) {
+        if (result == upload_stream::Result::Interrupted)
+            queueUploadOp(ConnectionUploadOp::Pause, endpoint, 5000);
+        sendHttpError(req, endpoint, "chunk interrupted", HTTPD_500_INTERNAL_SERVER_ERROR);
+        return ESP_FAIL; // Discard any unread bytes on this socket.
     }
     connection_upload_active = false;
     setConnectionStatus(endpoint, "chunk");
@@ -8002,7 +8128,7 @@ bool startConnections(char* err, size_t err_len)
 void stopConnections()
 {
     if (connection_upload_mutex && xSemaphoreTake(connection_upload_mutex, pdMS_TO_TICKS(1000)) == pdTRUE) {
-        cleanupUploadSession(true);
+        cleanupUploadSession(!resumable_session);
         if (connection_pending_op != ConnectionUploadOp::None && !connection_pending_done) {
             connection_pending_error = "connections stopped";
             connection_pending_ok = false;
@@ -8055,9 +8181,10 @@ void drawConnections()
             canvas.print("Keep power on");
         } else {
             canvas.printf("%.12s",wireless::digest());
-            canvas.setTextSize(1);
+            canvas.setTextSize(2);
             canvas.setCursor(8,72);
-            canvas.print("Match code with Companion first");
+            canvas.print("Match code on Mac");
+            canvas.setTextSize(1);
             canvas.setCursor(8,104);
             canvas.print("ENTER Install             GO Cancel");
         }
@@ -8136,12 +8263,21 @@ void drawConnections()
     }
     if (wireless::mode==Mode::Unlink || wireless::mode==Mode::Forget || wireless::mode==Mode::Usb || wireless::mode==Mode::Review) {
         bool usb=wireless::mode==Mode::Usb, forget=wireless::mode==Mode::Forget;
-        canvas.print(wireless::mode==Mode::Unlink?"Unlink all Macs?":usb?"HOME / USB":forget?"Forget Wi-Fi + Mac?":"Join and save?");
+        canvas.print(wireless::mode==Mode::Unlink?"Unlink all Macs?":usb?"HOME / USB":forget?"Forget Wi-Fi+Mac?":"Join and save?");
+        if (wireless::mode==Mode::Unlink || usb) {
+            canvas.setCursor(8,42);
+            canvas.print(usb?"Waiting for Mac":"Keep Wi-Fi");
+            canvas.setCursor(8,64);
+            canvas.print(usb?"2 min timeout":"Reset pairing");
+        } else {
+            const char* network=forget?setupwifi::name(0):wireless::network;
+            canvas.setCursor(8,34);canvas.printf("%.18s",network);
+            if(strlen(network)>18){canvas.setCursor(8,54);canvas.printf("%.14s",network+18);}
+            if(wireless::mode==Mode::Review){
+                canvas.setCursor(8,80);canvas.print("Replaces HOME");
+            }
+        }
         canvas.setTextSize(1);
-        canvas.setCursor(8,48);
-        canvas.print(wireless::mode==Mode::Unlink?"Keep Wi-Fi and reset pairing":usb?"Waiting for Mac (2 min)":forget?setupwifi::name(0):wireless::network);
-        canvas.setCursor(8,80);
-        if (wireless::mode==Mode::Review) canvas.print("Replaces saved HOME on success");
         canvas.setCursor(8,112);
         canvas.print(usb?"GO Cancel":"ENTER Confirm           GO Cancel");
         canvas.pushSprite(0,0);
@@ -8168,10 +8304,9 @@ void drawConnections()
     if (connection_wifi_on || connection_http_on) {
         const int station = connection_station;
         canvas.setCursor(6, 4);
-        canvas.print(connection_show_cast ? "TRANSFER / CAST" : "TRANSFER");
-        canvas.setTextSize(1);
-        canvas.setCursor(156, 8);
-        if (station == 1) canvas.print(connection_req_count ? "HTTP ACTIVE" : "LINKED");
+        canvas.print(connection_show_cast ? "CAST" : "TRANSFER");
+        canvas.setCursor(126,4);
+        if (station == 1) canvas.print(connection_req_count ? "ACTIVE" : "LINKED");
         else if (station < 0) canvas.printf("DROP %d", -station);
         else canvas.print("WAITING");
         if (!connection_show_cast) {
@@ -8188,21 +8323,23 @@ void drawConnections()
                 canvas.printf("%.4s", connection_ap_password + 4 * i);
             }
         } else {
-            canvas.setCursor(6, 34);
-            canvas.printf("CAST %s:%u", cast_host, static_cast<unsigned int>(cast_port));
-            canvas.setCursor(6, 52);
-            canvas.printf("%s %u %.24s", cast_last_ok ? "OK" : "FAIL", cast_last_code, cast_last_error);
-            canvas.setCursor(6, 70);
-            canvas.printf("LAST %.32s", cast_last_path);
+            drawMusicUtf8Line(6,28,cast_host,19,true,uiFg(),uiBg());
+            canvas.setCursor(6,48);
+            canvas.printf(":%u %s %u",unsigned(cast_port),cast_last_ok?"OK":"FAIL",cast_last_code);
+            drawMusicUtf8Line(6,68,cast_last_error,19,true,uiFg(),uiBg());
+            canvas.setTextSize(1);
+            canvas.setCursor(6,87);
+            canvas.printf("LAST %.32s",cast_last_path);
         }
-        canvas.setTextSize(1);
-        canvas.setTextColor(uiFg(), uiBg());
-        canvas.setCursor(6, 98);
+        canvas.setTextSize(2);
+        canvas.setTextColor(uiFg(),uiBg());
+        canvas.setCursor(6,98);
         if (connection_upload_active || connection_upload_session)
-            canvas.printf("UPLOAD %d/%d", connection_upload_done, connection_upload_total);
+            canvas.printf("UPLOAD %d%%",connection_upload_total>0 ? int(100LL*connection_upload_done/connection_upload_total) : 0);
         else if (station == -WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT || station == -WIFI_REASON_AUTH_FAIL)
-            canvas.print("CHECK PASSWORD / FORGET NETWORK");
-        else canvas.printf("192.168.4.1   HTTP %s   REQ %d", connection_http_on ? "ON" : "OFF", connection_req_count);
+            canvas.print("CHECK PASSWORD");
+        else canvas.printf("192.168.4.1 %s",connection_http_on ? "ONLINE" : "OFF");
+        canvas.setTextSize(1);
         canvas.setCursor(6, 119);
         canvas.print(connection_show_cast ? "OK PASSWORD                 GO STOP" : "OK CAST                     GO STOP");
         canvas.pushSprite(0, 0);
@@ -8214,11 +8351,12 @@ void drawConnections()
     canvas.print("ENTER  Direct");
     canvas.setCursor(8,66);
     canvas.print("H      Home");
+    canvas.setCursor(8,92);
+    if (!strcmp(connection_last_endpoint,"start")) canvas.printf("%.18s",connection_last_error);
+    else canvas.print("U      USB setup");
     canvas.setTextSize(1);
-    canvas.setCursor(8,97);
-    canvas.print(!strcmp(connection_last_endpoint,"start")?connection_last_error:"Home keeps your Mac online");
     canvas.setCursor(8,116);
-    canvas.print("U  USB setup             GO Back");
+    canvas.print("HOME keeps Mac online      GO Back");
 #else
     canvas.print("TRANSFER");
     canvas.setTextColor(uiAccent(), uiBg());
@@ -8260,33 +8398,33 @@ void drawGnssLab()
     canvas.print(journey.active() ? "JOURNEY" : "GNSS LAB");
     drawBatteryWidget(166, 8);
     canvas.setTextSize(2);
-    canvas.setTextColor(status == GnssStatus::Fix ? uiAccent() : uiDim(), uiBg());
-    canvas.setCursor(8, 34);
+    canvas.setTextColor(status == GnssStatus::Fix ? uiAccent() : uiFg(), uiBg());
+    canvas.setCursor(8, 28);
     canvas.print(label);
-    canvas.setTextSize(1);
     canvas.setTextColor(uiFg(), uiBg());
-    canvas.setCursor(8, 58);
+    canvas.setCursor(8, 47);
     if (status == GnssStatus::Fix) {
-        canvas.printf("LAT %.5f", fix.latitude);
-        canvas.setCursor(8, 70);
-        canvas.printf("LON %.5f", fix.longitude);
-        canvas.setCursor(8, 82);
-        canvas.printf("SPD %.1f km/h ALT %.0f m", fix.speed_mps * 3.6, fix.altitude_m);
-        canvas.setCursor(8, 94);
-        canvas.printf("SAT %d  NMEA %lu", fix.satellites, static_cast<unsigned long>(fix.sentence_count));
+        canvas.printf("LAT %.5f",fix.latitude);
+        canvas.setCursor(8,65);
+        canvas.printf("LON %.5f",fix.longitude);
+        canvas.setTextSize(1);
+        canvas.setCursor(8,83);
+        canvas.printf("SPD %.1f km/h ALT %.0f m",fix.speed_mps*3.6,fix.altitude_m);
+        canvas.setCursor(8,93);
+        canvas.printf("SAT %d  NMEA %lu",fix.satellites,static_cast<unsigned long>(fix.sentence_count));
     } else {
-        canvas.printf("UART B%lu L%lu", static_cast<unsigned long>(fix.byte_count),
-                      static_cast<unsigned long>(fix.line_count));
-        canvas.setCursor(8, 74);
-        canvas.printf("NMEA %lu BAD %lu", static_cast<unsigned long>(fix.sentence_count),
-                      static_cast<unsigned long>(fix.checksum_error_count));
-        canvas.setCursor(8, 86);
-        canvas.printf("SAT %d  %s", fix.satellites, fix.seen ? "WAITING FOR FIX" : "NO VALID DATA");
+        canvas.print(fix.seen ? "WAITING FOR FIX" : "NO VALID DATA");
+        canvas.setTextSize(1);
+        canvas.setCursor(8,67);
+        canvas.printf("UART B%lu L%lu",static_cast<unsigned long>(fix.byte_count),static_cast<unsigned long>(fix.line_count));
+        canvas.setCursor(8,79);
+        canvas.printf("NMEA %lu BAD %lu",static_cast<unsigned long>(fix.sentence_count),static_cast<unsigned long>(fix.checksum_error_count));
+        canvas.setCursor(8,91);
+        canvas.printf("SAT %d",fix.satellites);
     }
-    canvas.setTextColor(uiAccent(), uiBg());
-    canvas.setCursor(8, 106);
-    if (journey.active()) canvas.printf("%s  %s", journey.id().c_str(), journey_notice.empty() ? journey.detail().c_str() : journey_notice.c_str());
-    else canvas.print(journey.detail().c_str());
+    const std::string detail=journey.active() ? journey.id()+" "+(journey_notice.empty()?journey.detail():journey_notice) : journey.detail();
+    drawMusicUtf8Line(6,103,detail,19,true,uiAccent(),uiBg());
+    canvas.setTextSize(1);
     canvas.setTextColor(uiDim(), uiBg());
     canvas.setCursor(8, 122);
     canvas.print(journey.active() ? "OK STOP  / RUN  M MUSIC" : "OK START  GO BACK");
@@ -8389,26 +8527,17 @@ void drawIfDirty()
             screen = Screen::Games;
         }
     }
-    if (screen == Screen::VideoList) {
-        canvas.fillScreen(uiBg());
-        canvas.setTextColor(uiAccent(),uiBg());
-        canvas.setTextSize(2);
-        canvas.setCursor(6,5);
-        canvas.printf("%.18s",video::folderTitle.empty() ? "VIDEO" : video::folderTitle.c_str());
-        canvas.setTextSize(1);
-        int start = std::max(0,video::selected-2);
-        if (video::clips.empty()) { canvas.setCursor(6,40); canvas.print(video::folderTitle.empty() ? "Sync videos in Companion" : "Empty playlist"); }
-        for (int i=start; i<int(video::clips.size()) && i<start+5; ++i) {
-            canvas.setCursor(6,30+16*(i-start));
-            canvas.setTextColor(i==video::selected?uiBg():uiFg(),i==video::selected?uiFg():uiBg());
-            canvas.printf("%c %s%.32s",i==video::selected?'>':' ',video::clips[i].folder ? "[+] " : "",video::clips[i].title.c_str());
-        }
-        canvas.setCursor(6,119);
-        canvas.setTextColor(uiDim(),uiBg());
-        canvas.print(*video::status?video::status:"ENTER PLAY/PAUSE  D STATS  GO BACK");
-        canvas.pushSprite(0,0);
+    if (screen == Screen::Gallery) gallery::draw(canvas,uiBg(),uiFg(),uiAccent());
+    else if (screen == Screen::VideoList) {
+        media_list::draw(canvas,uiBg(),uiFg(),uiAccent(),
+                         video::folderTitle.empty() ? "VIDEO" : video::folderTitle,
+                         video::clips,video::selected,[](const auto& clip){ return clip.folder != 0; },
+                         video::folderTitle.empty() ? "Sync via Companion" : "Empty playlist",
+                         *video::status ? video::status : "OK PLAY   GO BACK");
     }
     else if (screen == Screen::Launcher) drawLauncher();
+    else if (screen == Screen::Quick) drawQuick();
+    else if (screen == Screen::Monitor) drawMonitor();
     else if (screen == Screen::Dashboard) drawDashboard();
     else if (screen == Screen::MusicList) drawMusicList();
     else if (screen == Screen::MusicInfo) drawMusicInfo();
@@ -8733,14 +8862,17 @@ void handleKey(KeyEvent ev)
     const bool has_shortcut_char = shortcutChar(ev) != 0;
     const bool voiceKey = (screen == Screen::ReaderView || screen == Screen::NotesView) &&
                           shortcutChar(ev) == 'v';
+    const bool sleepKey = (screen==Screen::ReaderView || screen==Screen::NotesView ||
+                           screen==Screen::MusicPlaying) && shortcutChar(ev)=='t';
     const bool voiceTab = screen == Screen::PocketAI && ev.name && !strcmp(ev.name, "tab");
     if (ev.key == Key::None && !has_shortcut_char && !voiceTab) return;
-    if (ev.key == Key::None && !voiceKey &&
+    if (ev.key == Key::None && !voiceKey && !sleepKey &&
         screen != Screen::Connections &&
         screen != Screen::NotesEdit &&
         screen != Screen::HabitsEdit &&
         screen != Screen::HabitsList &&
         screen != Screen::Launcher &&
+        screen != Screen::Quick &&
         screen != Screen::Dashboard &&
         screen != Screen::GnssLab &&
         screen != Screen::Running &&
@@ -8755,7 +8887,23 @@ void handleKey(KeyEvent ev)
         wakeDisplay();
         return;
     }
+    if (screen == Screen::Gallery) {
+        media_list::reset();
+        using gallery::Action;
+        Action action;
+        if (ev.key == Key::Home || ev.key == Key::Back) action = Action::Back;
+        else if (ev.key == Key::Ok) action = Action::Open;
+        else if (ev.key == Key::Left) action = Action::Left;
+        else if (ev.key == Key::Up) action = Action::Up;
+        else if (ev.key == Key::Right) action = Action::Right;
+        else if (ev.key == Key::Down) action = Action::Down;
+        else return;
+        if (gallery::handle(action)) screen = Screen::Launcher;
+        dirty = true;
+        return;
+    }
     if (screen == Screen::VideoList) {
+        media_list::reset();
         if (ev.key == Key::Home || ev.key == Key::Back) {
             if (!video::leaveFolder()) screen = Screen::Launcher;
         }
@@ -8774,7 +8922,9 @@ void handleKey(KeyEvent ev)
             pocket_ai::leave();
             screen = Screen::Launcher;
             blockInput(200);
-        } else if (voiceTab) pocket_ai::key('\t');
+        } else if (ev.key==Key::Up && !has_shortcut_char) pocket_ai::scroll(-1);
+        else if (ev.key==Key::Down && !has_shortcut_char) pocket_ai::scroll(1);
+        else if (voiceTab) pocket_ai::key('\t');
         else if (ev.key == Key::Ok) pocket_ai::key('\n');
         else if (ev.key == Key::Backspace) pocket_ai::key('\b');
         else if (has_shortcut_char) pocket_ai::key(ev.name[0]);
@@ -8782,11 +8932,67 @@ void handleKey(KeyEvent ev)
         return;
     }
 #endif
+    if (sleepKey) {
+        sleep_timer.step(true,M5.millis());
+        dirty = true;
+        return;
+    }
     if (voiceKey) return toggleReadAloud();
     if (screen == Screen::ReaderView || screen == Screen::NotesView) {
         if (ev.key == Key::Up || ev.key == Key::Down || ev.key == Key::Left || ev.key == Key::Right ||
             ev.key == Key::Home || ev.key == Key::Back || ev.key == Key::One)
             stopReadAloud();
+    }
+    if (screen == Screen::Launcher && shortcutChar(ev) == 'q') {
+        quick_row = 0;
+        quick_changed = false;
+        screen = Screen::Quick;
+        blockInput(180);
+        dirty = true;
+        return;
+    }
+    if (screen == Screen::Monitor) {
+        if (ev.key==Key::Home || ev.key==Key::Back) screen = Screen::Quick;
+        else if (ev.key==Key::Ok) refreshMonitorStorage();
+        dirty = true;
+        return;
+    }
+    if (screen == Screen::Quick) {
+        const bool back = ev.key==Key::Home || ev.key==Key::Back || shortcutChar(ev)=='q';
+        const bool ok = ev.key==Key::Ok;
+        if (quick_row==4 && (ok || ev.key==Key::One || ev.key==Key::Left || ev.key==Key::Right)) {
+            if (ok || ev.key==Key::One) sleep_timer.set(ok ? 0 : 1,M5.millis());
+            else sleep_timer.step(ev.key==Key::Right,M5.millis());
+        } else if (ok && quick_row==5) {
+            refreshMonitorStorage();
+            screen = Screen::Monitor;
+            blockInput(200);
+        } else if (back || (ok && quick_row>=2)) {
+            if (quick_changed) saveConfig();
+            if (back) screen = Screen::Launcher;
+            else openLauncherApp(quick_row==2 ? 9 : FLASHLIGHT_INDEX);
+            blockInput(220);
+        } else if (ev.key==Key::Up || ev.key==Key::Down) {
+            quick_row = (quick_row + (ev.key==Key::Up ? 5 : 1)) % 6;
+        } else if (ok || ev.key==Key::Left || ev.key==Key::Right) {
+            const int dir = ev.key==Key::Left ? -1 : 1;
+            if (quick_row==0) {
+                brightness = ok && brightness==100 ? 10 : std::clamp(brightness+dir*5,10,100);
+                setBrightnessNormal();
+                quick_changed = true;
+            } else if (quick_row==1) {
+                int level = static_cast<int>(sound_mode);
+                if (volume_mode==VolumeMode::Mute) level=0;
+                else if (volume_mode==VolumeMode::Loud && level) level=4;
+                sound_mode = static_cast<SoundMode>(ok ? (level+1)%5 : std::clamp(level+dir,0,4));
+                volume_mode = VolumeMode::Mid;
+                power_save = false;
+                applyVolume();
+                quick_changed = true;
+            }
+        }
+        dirty = true;
+        return;
     }
     if (screen == Screen::Launcher && shortcutChar(ev) == 'f') {
         openLauncherApp(FLASHLIGHT_INDEX);
@@ -9910,6 +10116,28 @@ extern "C" void app_main(void)
 
     while (true) {
         M5.update();
+        const uint32_t timer_now = M5.millis();
+        if (sleep_timer.expire(timer_now)) {
+            if (playing || music_autostart_pending) {
+                stopPlayback();
+                if (screen==Screen::MusicPlaying) screen=Screen::MusicList;
+            }
+            if (voice.active) {
+                stopReadAloud("Sleep timer ended");
+                if (screen==Screen::ReaderView) {
+                    saveReaderBookmark();
+                    saveReaderState();
+                }
+            }
+            dirty = true;
+        }
+        static uint32_t monitor_tick = 0;
+        if (!display_off && timer_now-monitor_tick>=1000 &&
+            (screen==Screen::Monitor || (sleep_timer.minutes &&
+             (screen==Screen::Quick || screen==Screen::ReaderView || screen==Screen::NotesView)))) {
+            monitor_tick=timer_now;
+            dirty=true;
+        }
         KeyEvent ev = pollKey();
         handleKey(ev);
         if (screen == Screen::VideoPlaying || screen == Screen::BootVideo) {
@@ -9971,10 +10199,14 @@ extern "C" void app_main(void)
 #ifdef POCKET_WIRELESS
                 (screen == Screen::Connections && wireless::mode==wireless::Mode::List) ||
 #endif
+                ((screen == Screen::VideoList || screen == Screen::Gallery) && media_list::scrolling) ||
                 screen == Screen::MusicList ||
                 screen == Screen::MusicInfo || screen == Screen::MusicPlaying ||
                 screen == Screen::ReaderList || screen == Screen::NotesList ||
-                screen == Screen::RecorderList || screen == Screen::FilesList) {
+                (screen == Screen::ReaderView && reader_stream_status.size()>19) ||
+                screen == Screen::InboxDetail || screen == Screen::HabitsDisableConfirm ||
+                screen == Screen::RecorderDeleteConfirm || screen == Screen::FilesDeleteConfirm ||
+                screen == Screen::RecorderList || screen == Screen::FilesList || screen == Screen::FilesInfo) {
                 marquee_last_frame_ms = now;
                 dirty = true;
             }

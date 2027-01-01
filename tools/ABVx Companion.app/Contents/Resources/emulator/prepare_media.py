@@ -61,11 +61,14 @@ def prepare(a,root,out,old=None):
    else:
     prepare_video.sync(root,mirror)
  if not a.video_only or a.refresh:
+  import prepare_gallery
+  prepare_gallery.sync(root,mirror,optional=True)
+  gallery_only_ok=a.refresh or (mirror/"gallery/INDEX.TXT").is_file()
   music=core.default_music_source(root)
   books=core.default_books_source(root)
-  if not a.refresh or (music.is_dir() and any(core.visible_files(music,'.mp3'))):
+  if not gallery_only_ok or (music.is_dir() and any(core.visible_files(music,'.mp3'))):
    core.sync_music_mirror(source_dir=str(music),mirror_root=str(mirror))
-  if not a.refresh or (books.is_dir() and any(f.name!='README.txt' and f.suffix.lower() in ('.txt','.epub','.fb2','.html','.htm') for f in core.visible_files(books))):
+  if not gallery_only_ok or (books.is_dir() and any(f.name!='README.txt' and f.suffix.lower() in ('.txt','.epub','.fb2','.html','.htm') for f in core.visible_files(books))):
    core.sync_books_mirror(source_dir=str(books),mirror_root=str(mirror))
  if a.refresh:
   sizes=[f.stat().st_size for f in mirror.rglob('*') if f.is_file()]

@@ -2,6 +2,32 @@
 
 ## Unreleased
 
+## 0.3.0-rc9 · pre-release
+
+- Add a session sleep timer for music and read-aloud and a live system monitor.
+- Stream books over 1 KiB to avoid exhausting RAM on word and line vectors.
+
+- Enlarge primary text in Time, Inbox, Routines, Voice, Files, Settings,
+  Transfer, Journey, PLAUD and Games. Keep Pocket AI replies at 2× with
+  Fn + Up / Down scrolling. Add a local emulator screenshot walkthrough.
+- Match Video and Gallery titles to Music at 2× with three visible rows.
+  Scroll the selected long name. Enlarge Dashboard, track and file details,
+  and allow Q to close Quick Settings.
+
+- Open Quick Settings with Q in Launcher for brightness, volume, battery,
+  Transfer and Flashlight. Restore the selected brightness after sleep.
+
+- Send selected prepared videos and photos from Virtual SD over Wi-Fi.
+  Verify existing files, resume interrupted transfers and publish playlist
+  or album changes after verification. Keep startup video on the card reader.
+
+- Add Gallery to Launcher and Companion with SD and virtual albums, automatic
+  portrait rotation, 2× and 4× zoom and arrow-key panning.
+
+- Resume selected MP3s and converted books from a verified SD prefix on retry.
+  Batch up to 32 KiB per request with a 4 KiB device buffer. RC8 peers keep
+  the original transfer path.
+
 ## 0.3.0-rc8 · pre-release
 
 - Release idle Wi-Fi driver memory on exit and drop stopped player buffers

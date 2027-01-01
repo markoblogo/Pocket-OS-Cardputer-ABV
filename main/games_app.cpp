@@ -26,10 +26,10 @@ void drawMenu(LGFX_Sprite& c,const Palette& p)
     const char* names[]={"TETRIS","KLONDIKE","DOOM LITE"};
     const char* detail[]={"TURN CLOCKWISE / 10 x 20","DRAW ONE / MOVE RUNS","3 TARGETS / FIND THE EXIT"};
     for(int i=0;i<3;++i) {
-        int y=32+i*28;
-        if(i==cursor) c.fillRect(5,y,230,26,p.foreground);
+        int y=26+i*30;
+        if(i==cursor) c.fillRect(5,y,230,28,p.foreground);
         uint16_t fg=i==cursor?p.background:p.foreground,bg=i==cursor?p.foreground:p.background;
-        text(c,10,y+2,names[i],fg,1,bg);text(c,10,y+14,detail[i],fg,1,bg);
+        text(c,10,y+1,names[i],fg,2,bg);text(c,10,y+19,detail[i],fg,1,bg);
     }
     text(c,8,122,"ARROWS SELECT  ENTER OPEN  GO BACK",p.dim,1,p.background);
 }
@@ -41,8 +41,8 @@ void block(LGFX_Sprite& c,int x,int y,int color,bool ghost=false)
 void drawTetris(LGFX_Sprite& c)
 {
     c.fillScreen(black);
-    text(c,5,3,"TETRIS",ink,2);
-    c.setTextSize(1);c.setTextColor(ink,black);c.setCursor(5,22);
+    text(c,5,1,"TETRIS",ink,2);
+    c.setTextSize(2);c.setTextColor(ink,black);c.setCursor(1,17);
     c.printf("%05d L%02d",blocks.score,blocks.lines);
     // One 135x240 framebuffer, ten-pixel cells, full 10x20 playfield.
     c.drawRect(3,34,102,202,muted);
@@ -65,8 +65,8 @@ void drawTetris(LGFX_Sprite& c)
     text(c,110,125,"R",yellow);text(c,110,136,"NEW",muted);
     text(c,110,165,"GO",yellow);text(c,110,176,"MENU",muted);
     if(blocks.over||blocks.paused) {
-        c.fillRect(7,110,94,43,black);c.drawRect(7,110,94,43,yellow);
-        text(c,13,118,blocks.over?"GAME OVER":"PAUSED",yellow);
+        c.fillRect(2,110,131,43,black);c.drawRect(2,110,131,43,yellow);
+        text(c,9,116,blocks.over?"GAME OVER":"PAUSED",yellow,2);
         text(c,13,135,blocks.over?"ENTER NEW":"P RESUME",ink);
     }
 }
@@ -84,8 +84,9 @@ void drawCard(LGFX_Sprite& c,int x,int y,const Card* card,bool focus,bool select
 }
 void drawKlondike(LGFX_Sprite& c)
 {
-    c.fillScreen(black);text(c,4,3,"KLONDIKE",ink);
-    c.setCursor(152,3);c.printf("MOVES %d",cards.moves);
+    c.fillScreen(black);text(c,4,0,"KLONDIKE",ink,2);c.setTextSize(1);
+    c.setCursor(112,0);c.printf("MOVES %d",cards.moves);
+    text(c,112,8,"ENTER R NEW GO MENU",muted);
     for(int slot=0;slot<6;++slot) {
         int x=slot<2?4+slot*34:104+(slot-2)*34;
         auto& pile=cards.piles[slot];
@@ -110,8 +111,8 @@ void drawKlondike(LGFX_Sprite& c)
             c.fillTriangle(x+24,y+2,x+28,y+2,x+26,y+5,yellow);
         }
     }
-    text(c,3,118,cards.won?"YOU WIN! ENTER NEW":cards.notice,yellow);
-    text(c,3,127,"ARROWS / ENTER   R NEW   GO MENU",muted);
+    c.fillRect(0,116,240,19,black);
+    text(c,3,118,cards.won?"YOU WIN! ENTER NEW":cards.notice,yellow,2);
 }
 void drawDoom(LGFX_Sprite& c)
 {
@@ -163,15 +164,15 @@ void drawDoom(LGFX_Sprite& c)
     if(int32_t(arena.fire_until-clock_ms)>190) {
         c.fillTriangle(121,70,111,89,132,89,yellow);c.fillTriangle(121,73,116,88,127,88,0xFFFF);
     }
-    c.fillRect(0,0,240,14,black);text(c,4,3,"DOOM LITE",ink);
-    text(c,151,3,arena.kills==3?"EXIT OPEN":"EXIT LOCKED",arena.kills==3?0x07E0:muted);
+    c.fillRect(0,0,240,17,black);text(c,4,1,"DOOM LITE",ink,2);
+    text(c,124,1,arena.kills==3?"EXIT OPEN":"LOCKED",arena.kills==3?0x07E0:ink,2);
     c.fillRect(199,17,38,29,black);
     for(int y=0;y<Doom::height;++y) for(int x=0;x<Doom::width;++x)
         if(Doom::wall(x+.5f,y+.5f)) c.fillRect(200+x*3,18+y*3,2,2,muted);
     c.fillRect(230,39,3,3,arena.kills==3?0x07E0:0x7800);
     for(const auto& e:arena.enemies) if(e.hp>0) c.fillRect(200+int(e.x)*3,18+int(e.y)*3,2,2,0xF800);
     c.fillRect(200+int(arena.x)*3,18+int(arena.y)*3,2,2,yellow);
-    c.fillRect(0,112,240,23,black);c.setTextColor(ink,black);c.setTextSize(1);c.setCursor(4,114);
+    c.fillRect(0,108,240,27,black);c.setTextColor(ink,black);c.setTextSize(2);c.setCursor(4,108);
     c.printf("HP%03d AM%02d K%d/3",arena.health,arena.ammo,arena.kills);
     text(c,4,125,"ARROWS MOVE / TURN  ENTER FIRE  GO MENU",muted);
     if(arena.over||arena.won) {

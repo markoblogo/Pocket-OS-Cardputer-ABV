@@ -1,4 +1,4 @@
-# Data safety contract (0.3.0-rc8)
+# Data safety contract (0.3.0-rc9)
 
 **Migrated ADV devices** — follow [OTA1](WIRELESS_ADV.md). Generic USB
 flash commands can overwrite the dual-slot layout. Retain the private full
@@ -127,3 +127,13 @@ runs on storage inspection and Music catalog load. `INDEX.BAK` belongs to the
 card-reader mirror. Matching uses the full file digest, so changing ID3 tags
 can produce a separate track. Wi-Fi adds missing files and updates selected
 titles only. A later full mirror can retire tracks missing from Music Source.
+
+### Resumable Wi-Fi media · RC9
+
+An interrupted book or MP3 upload can leave up to 32 MiB in the reserved
+`ABVXUP.TMP` per directory. Partial bytes remain on the card until reused,
+overwritten by the next staged write in that folder or explicitly discarded
+during an active abort. Keep the card private. Only matching bytes are reused.
+A different file with a common prefix is safe because publication also requires
+the entire selected file's SHA-256. A fresh preview is required after failure.
+There is no guarantee of recovery from FAT corruption or sudden power loss.

@@ -3,6 +3,10 @@
 Available in rc6. See [VIDEO](VIDEO.md) for --video and --video-only. No device is flashed by these commands. The normal
 ADV build uses its physical SPI card. **Never flash an emulator-media binary.**
 
+RC9 also includes [Gallery Source](COMPANION_DESKTOP.md#gallery)
+on Virtual SD. A gallery-only source works without books or music.
+The video-only option still excludes other media.
+
 ## Local Mac app after rc6
 
 Prepare the assets in [Emulator](EMULATOR.md), install the pinned FAT helper

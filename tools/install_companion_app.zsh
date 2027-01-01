@@ -32,8 +32,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleIconFile</key><string>ABVx.icns</string>
 <key>CFBundleShortVersionString</key><string>0.3.0</string>
-<key>CFBundleVersion</key><string>8</string>
-<key>ABVxReleaseVersion</key><string>0.3.0-rc8</string>
+<key>CFBundleVersion</key><string>9</string>
+<key>ABVxReleaseVersion</key><string>0.3.0-rc9</string>
 <key>NSLocalNetworkUsageDescription</key><string>Find your Cardputer while Transfer HOME is open and verify the paired device before syncing.</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSMicrophoneUsageDescription</key><string>PLAUD Link records the Mac microphone locally only after you choose Start and confirm.</string>

@@ -5,6 +5,17 @@ Use this checklist after flashing a release checkpoint.
 Record release-gate results in `HARDWARE_ACCEPTANCE.md`; this file defines the
 test procedure rather than serving as a second evidence ledger.
 
+## RC9 timer and monitor
+
+1. Launcher → Q → Up → Enter. Check version and RAM. Refresh SD with Enter.
+   Go returns to SYSTEM. Up selects SLEEP. Check all presets and Enter cancellation.
+2. Select 1, Go, play a track longer than a minute and leave the display asleep.
+   Expect silence after one minute from arming. Wake to the list without autoplay.
+3. Repeat with an English book and V. Check that speech stops and the page survives
+   reopening. Include a 16 KiB book and a full novel. Repeat with an English note.
+4. Cycle T, cancel, check normal playback beyond a minute and confirm reboot clears
+   a running timer. Repeat a 15-minute run. Check saved brightness and volume.
+
 ## Boot and Navigation
 
 1. Boot shows the ABVx splash.
@@ -269,3 +280,80 @@ HOME and DIRECT. Record hardware outcomes separately.
    works. Repeat both directions three times, then try DIRECT and scan-only exit.
 3. Record any LOW MEMORY message including total free bytes and largest block.
    Test a real decode failure separately. Reboot-only success fails this check.
+
+## Resumable media
+
+1. On a backed-up test SD, send a synthetic MP3 above 5 MB and a long TXT.
+   Compare RC8 and development builds with the same files, card and network.
+   Record total time, payload rate, verification time and minimum free heap.
+2. Disconnect Wi-Fi mid-file. Reconnect to the same ADV, reopen Transfer or
+   wait 45 seconds, then Preview and Sync selected. Check the nonzero offset
+   in Log, full file hash, a single catalog entry and playback or reading.
+3. Repeat with a changed first byte, a different device, low space and an
+   interrupted catalog. Reject stale plans. Verify unrelated items and bookmarks.
+4. Repeat on HOME and DIRECT. Check the SD clock and Music after leaving
+   Transfer. With RC8 on either side expect the original restart behavior.
+
+## Display readability
+
+Use the Music track rows as the baseline for primary labels, editable values,
+selection text and errors on the 240 × 135 display. Use 2× text or larger.
+Reserve 1× text for secondary hints and diagnostics. Check on the physical
+screen at normal reading distance.
+
+- Open Video and Gallery with at least three entries. Check the full-width
+  selection, folder marker and three large rows. Wait on a long name.
+  Only the selected row should scroll. Moving restarts the delay.
+- Open a photo. Verify that no list refresh interrupts zoom or panning.
+- Check Dashboard, track info and file info for clipping and overlap.
+  In Launcher, press Q twice to open and close Quick Settings.
+
+- Review the Time modes, Inbox details, routine totals, deletion prompts,
+  Transfer confirmations, PLAUD status, Games menus and Journey status.
+  In Pocket AI, scroll a long reply with Fn + Up / Down and check that
+  typing punctuation still works. Check the last characters of a long
+  PLAUD note as it is entered.
+
+### Repeatable display walkthrough
+
+Start a fresh local emulator with the OTA1 media profile (wireless and
+Pocket AI enabled), a disposable synthetic SD, no boot video and the
+launcher at its first item. Supply the matching build directory, local
+bridge port and a new output directory. For example, run
+`python3 tools/emulator/display_smoke.py build/media 17894 build/display-check`.
+
+The script checks the firmware hash, key events, navigation and PNG dimensions.
+It opens 17 launcher apps, skips Journey and captures System Monitor before
+and after refresh, the 15-minute preset, one-minute test and cancellation.
+Run the separate playback checks above to verify actual expiry.
+Inspect the PNGs for clipping, contrast and content. This does not test the
+physical display, radio, speaker or GNSS. Keep captures local.
+
+## Quick Settings
+
+1. In Launcher press Q. Adjust brightness with Left / Right. Verify 10%
+   and 100% limits. Select a midrange value and check wake after sleep.
+2. Select Volume. Check Off and Low with a short local track, then return
+   to the desired level. A manual volume change clears the power-saving preset.
+3. Choose Light and press Enter. Check steady white and both blink modes.
+   Go should restore the selected brightness. Reboot with a writable microSD
+   and check both saved settings.
+4. Choose Wi-Fi and press Enter. Verify Transfer opens without starting
+   a network. Continue with the wireless media check below.
+
+## Wireless video and Gallery
+
+The [single-clip HOME check](HARDWARE_ACCEPTANCE.md#home-video-and-gallery--2027-01-01) passed. For the extended test use the same development pair and synthetic
+fixtures on a test card. Repeat on HOME and DIRECT.
+
+1. Prepare two short clips with sound, a second playlist, and a photo album
+   containing landscape, square and EXIF-rotated portrait images. Refresh Virtual SD.
+2. Preview Video. Select both clips and interrupt Wi-Fi during the second.
+   Confirm the old playlist remains playable. Reconnect and repeat the same
+   selection. Check the resume offset, throughput and verification time in Log.
+3. Play both clips with sound and exit with Go. Move a clip in Lists, refresh
+   Virtual SD and sync again. Verify reuse without another payload, playlist
+   order, unchanged startup video and unrelated entries.
+4. Send Gallery. Check portrait orientation, fit, 2×, 4×, pan and Go.
+   Repeat Preview and Sync to check reuse. Confirm a prepared clip over
+   32 MiB is skipped. Open Music without rebooting and check playback.

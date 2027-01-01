@@ -1,5 +1,84 @@
 # Hardware acceptance: current candidate and history
 
+## RC9 HOME update · 2027-01-01
+
+Pair `6cd23c0a`, ADV SHA-256 prefix `002b06db20ad`. The installed Companion
+backend verified ten Voice backups (zero new copies). The owner confirmed
+both OTA prompts and reopened HOME. The saved pairing worked again.
+Read-only verification matched the ADV Test video and three image hashes
+and their album assignments. The music index matched its pre-update digest
+(166 tracks). No partial upload was present. During this check the device
+reported 24,932 bytes free, 14,632 minimum and a 14,336-byte largest block.
+No new payload was written during the post-update check.
+
+The owner confirmed ADV-OTA1-0.3.0-rc9, RAM and SD readings in SYSTEM.
+With the one-minute SLEEP test, playback stopped and the track list returned
+after wake without a reboot. In a separate one-minute run, English book
+speech stopped automatically and reopening the book restored the page.
+The spoken note check used the emulator only. Longer presets and DIRECT
+remain open on hardware.
+
+## HOME video and Gallery · 2027-01-01
+
+Development pair `4e518f98`, ADV SHA-256 prefix `ce15ad4c2e24`.
+The installed Companion backend verified ten existing Voice backups before
+OTA. The owner confirmed both prompts. The same ADV rejoined HOME with
+video, gallery and resume capabilities. Tests used the installed Python
+modules and an isolated synthetic Virtual SD, without clicking through the UI.
+
+- Gallery published three test images (square, portrait, landscape) in
+  ADV Test in 5.1 s including the apply-time checks and catalog update.
+- A five-second Motion clip was interrupted by closing the client batch
+  after 131,072 acknowledged bytes. After the idle timeout, the old index
+  still matched. Companion verified the prefix and sent the remaining
+  385,618 bytes at 89.5 KiB/s. Full verification took 2.6 s. The resumed
+  job took 11.0 s excluding the wait and preview. This was a controlled
+  client interruption with the network still available.
+- Readback preserved all earlier video catalog rows. A fresh connection
+  matched all four full SHA-256 digests and both expected catalogs. No
+  partial remained in either folder, and repeat selection needed no changes.
+  The music directory inventory and index fingerprint were unchanged.
+- Final idle heap was 20,552 bytes, largest block 9,728 bytes and recorded
+  minimum 6,684 bytes. Repeat under sustained load before release.
+
+The owner confirmed all four on-device checks after leaving Transfer
+without rebooting. Quick Settings adjusted brightness and volume and
+restored brightness after Flashlight. Motion played with sound. Gallery
+showed the three test images with portrait rotation, 2× and 4× zoom and
+panning. An existing music track played successfully.
+
+## HOME resume and speed · 2026-12-31
+
+The installed Mac Companion and paired ADV use the development build for RC9.
+The version strings still read RC8. Pair `98a82a2a`, ADV SHA-256 prefix
+`67addf58cdde`. Ten Voice backups verified before OTA. The owner confirmed
+both device prompts and rejoined HOME. Pinned status reported `resume=1`.
+
+One 1 MiB synthetic payload on the same ADV and SD, via the installed
+Companion backend over paired HTTPS. Times cover acknowledged data POSTs
+only, excluding discovery, directory listing, setup, hash checks and cleanup.
+
+| Build | Request size | Requests | Seconds | KiB/s |
+| --- | ---: | ---: | ---: | ---: |
+| RC8 | 4 KiB | 256 | 15.614 | 65.58 |
+| Resume development | 32 KiB | 32 | 7.341 | 139.50 |
+
+The observed 2.13× ratio is a single comparison. Earlier activity and uptime
+differed. The reported historical heap lows after the timed runs were 640
+and 9,224 bytes respectively. Recheck under sustained load before drawing
+memory conclusions.
+
+A separate run closed the test HTTPS socket mid-request after 532,980 bytes.
+The ADV kept 532,480 bytes and dropped the last 500 incomplete bytes.
+Companion reconnected, checked the prefix SHA-256 and sent 516,096 bytes.
+After the idle timeout, the SD digest matched the entire 1,048,576-byte
+source. The test deliberately stopped before catalog publication. Abort
+removed the verified test stage. The original directory inventory and index
+digest matched and the device returned IDLE. No media was added.
+
+Still open: a full Wi-Fi outage, DIRECT, converted books on hardware,
+catalog publication after resume, playback and endurance with larger files.
+
 ## RC8 · OTA1 and Flashlight · 2026-12-31
 
 Companion verified ten existing Voice backups before staging the private ADV

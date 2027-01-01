@@ -1,4 +1,12 @@
-# Project status · 0.3.0-rc8
+# Project status · [RC9 release candidate](RELEASE_0.3.0-rc9.md)
+
+Quick Settings now includes a playback timer and memory, firmware and SD status.
+See [RC9 device checks](HARDWARE_ACCEPTANCE.md#rc9-home-update--2027-01-01).
+The media emulator completed the 34-frame display walkthrough and one-minute
+expiry checks for Music, an English book and an English note.
+
+RC9 includes [resumable media](WIRELESS_ADV.md#resumable-media).
+[HOME payload and interrupted-stream checks](HARDWARE_ACCEPTANCE.md#home-resume-and-speed--2026-12-31) passed on ADV. [HOME video resume through publication and Gallery transfer](HARDWARE_ACCEPTANCE.md#home-video-and-gallery--2027-01-01) passed on ADV using the installed backend. The owner confirmed Quick Settings, video with sound, Gallery rotation and zoom, and Music without a reboot. DIRECT remains open.
 
 [RC8](RELEASE_0.3.0-rc8.md) adds Flashlight and [wireless music](COMPANION_DESKTOP.md#wireless-music).
 The owner confirmed [RC8 HOME installation, all three light modes and Go](HARDWARE_ACCEPTANCE.md).

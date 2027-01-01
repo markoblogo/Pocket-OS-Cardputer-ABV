@@ -1,3 +1,4 @@
+#include <cstring>
 #include "plaud_app.h"
 #include <cstdio>
 namespace plaud {
@@ -36,12 +37,25 @@ void draw(LGFX_Sprite& c,const Palette& p,uint32_t now){
  c.fillScreen(p.background);c.setTextColor(p.foreground,p.background);c.setTextSize(2);c.setCursor(8,7);
  if(session.running){uint32_t seconds=session.elapsed(now)/1000;c.printf("PLAUD %02lu:%02lu",static_cast<unsigned long>(seconds/60),static_cast<unsigned long>(seconds%60));}
  else c.print("PLAUD LINK");
- c.setTextSize(1);c.setTextColor(p.dim,p.background);c.setCursor(8,29);
- c.printf("%s / %u MARKS",!session.exists?"SESSION READY":session.dirty?"RAM ONLY":"SD NOTES",static_cast<unsigned>(session.entries.size()));
- c.setTextSize(2);c.setTextColor(p.foreground,p.background);c.setCursor(8,47);c.printf("%.18s",input.empty()?(session.running?"[new note / mark]":session.exists?session.title.c_str():"Conversation name"):input.c_str());
- c.setCursor(8,68);if(input.size()>18)c.printf("%.18s",input.c_str()+18);
- c.setTextSize(1);c.setTextColor(p.accent,p.background);c.setCursor(8,92);c.printf("%.37s",status.empty()?"RECORDER: BUTTON ON PLAUD":status.c_str());
- c.setTextColor(p.dim,p.background);c.setCursor(8,110);c.print(session.running?"ENTER NOTE/MARK   GO END SESSION":"ENTER START/RETRY   GO BACK");
- c.setCursor(8,123);c.print("NO REMOTE RECORDER CONTROL");c.pushSprite(0,0);
+ c.setCursor(6,25);
+ if(!session.exists)c.print("SESSION READY");
+ else c.printf("%s / %u MARKS",session.dirty?"RAM":"SD",static_cast<unsigned>(session.entries.size()));
+ c.setTextColor(p.foreground,p.background);
+ const auto& text=input.empty()?session.title:input;
+ const char* label=input.empty()?(session.running?"[new note / mark]":session.exists?text.c_str():"Conversation name"):text.c_str();
+ const size_t n=std::strlen(label);
+ if(n>38)label+=n-38;
+ c.setCursor(6,44);c.printf("%.19s",label);
+ if(n>19){c.setCursor(6,61);c.printf("%.19s",label+19);}
+ c.setTextColor(p.accent,p.background);
+ if(!status.empty()){
+  size_t split=status.size()>19?status.rfind(' ',19):status.size();
+  if(split==std::string::npos || split==0)split=19;
+  c.setCursor(6,80);c.printf("%.*s",int(split),status.c_str());
+  if(split<status.size()){c.setCursor(6,97);c.printf("%.19s",status.c_str()+split+(status[split]==' '));}
+ }
+ c.setTextSize(1);c.setTextColor(p.foreground,p.background);c.setCursor(6,115);
+ c.print(session.running?"ENTER NOTE/MARK   GO END SESSION":"ENTER START/RETRY   GO BACK");
+ c.setCursor(6,125);c.print("RECORD ON PLAUD / NO REMOTE CONTROL");c.pushSprite(0,0);
 }
 }

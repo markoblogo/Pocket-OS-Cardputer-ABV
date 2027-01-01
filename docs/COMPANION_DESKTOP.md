@@ -1,6 +1,6 @@
 # Companion desktop: connection-first UI
 
-The RC8 Mac window switches between **Companion**, **Emulator** and
+The RC9 Mac window switches between **Companion**, **Emulator** and
 **PLAUD Studio**. Companion shows connection status and four rows for Music,
 Video, Books and Voice. Expand **Device** for firmware, note backup and clock
 sync. Open **Lists** to organize local video.
@@ -76,7 +76,7 @@ Use the card reader for bulk libraries and video. See [data safety](DATA_SAFETY.
 
 ## Wireless music
 
-Requires RC8 firmware advertising `music=1` and an updated Companion.
+Requires RC8 or newer firmware advertising `music=1` and an updated Companion.
 RC7 alone cannot accept these transfers.
 
 1. Copy MP3s into `~/Downloads/Cardputer Local/Music Source` on the Mac.
@@ -89,8 +89,7 @@ RC7 alone cannot accept these transfers.
    Open Music on ADV after leaving Transfer. Check **Log** for upload KiB/s,
    verification time, SD clock and heap samples.
 4. After interruption, wait for cleanup or reopen Transfer and preview again.
-   A completed MP3 can be indexed without sending its audio twice. A partial
-   file restarts from zero. Wi-Fi keeps unrelated tracks. Full SD mirror sync
+   A completed MP3 can be indexed without sending its audio twice. For a partial file, see [Resume](#resume-after-a-disconnect). Wi-Fi keeps unrelated tracks. Full SD mirror sync
    has different retirement rules.
 
 ## Wireless books
@@ -108,14 +107,29 @@ RC7 alone cannot accept these transfers.
    use the first sorted source. Changed text is a new book. Existing copies
    on the SD are never retired by Wi-Fi. A later SD mirror has its own rules.
 4. If interrupted, reopen Transfer if necessary and preview again. Verified
-   text files are reused even after an interrupted catalog update. Partial
-   files restart from zero. Do not remove the SD during an active transfer.
+   text files are reused even after an interrupted catalog update. See [Resume](#resume-after-a-disconnect) for partial files. Do not remove the SD during an active transfer.
 
 Limits are 64 MiB per source, 32 MiB per converted file and 1 MiB for
 BOOKS.IDX. Hidden files, links and README.txt are excluded or skipped.
 Check skipped names and available space. Review expires after five minutes.
 HOME reuses a pinned TLS connection during each batch where supported.
-Both modes send 4 KiB book chunks. Actual speed depends on the network.
+RC8 sends 4 KiB book chunks. Actual speed depends on the network.
+
+### Resume after a disconnect
+
+Use RC9 on both devices. RC8 restarts
+partial files from zero. Keep the same card in the same ADV.
+
+1. Reconnect HOME or DIRECT. If the previous upload is still open, reopen Transfer
+   or wait 45 seconds after the last write.
+2. Choose **Preview**, select the interrupted MP3 or book again and choose
+   **Sync selected**. The log shows the verified byte offset when resuming.
+3. Wait for verification and catalog read-back. If the beginning differs,
+   the file starts over. A matching prefix can also be reused after a rename.
+
+Each folder holds one temporary file. Retry before sending other data to that
+folder, including title-only edits. Notes, video, firmware and catalog updates
+do not resume.
 
 ### Testing without internet
 
@@ -172,8 +186,32 @@ A user-confirmed emulator test does not qualify hardware.
 
 Stop the virtual board. Choose **Virtual SD**
 on the bottom bar. Wait for **Virtual SD ready**, then open **Emulator**.
-The regular Music, Books and Video sync buttons still target a physical card.
+The regular Music, Books, Video and Gallery sync buttons still target a physical card.
 See [virtual library](EMULATOR_MEDIA.md) for sources, limits and installation.
+
+## Gallery
+
+Use RC9 on both sides. RC8 has no Gallery launcher item.
+
+1. With FFmpeg installed, choose **Gallery → Folder** in Companion. Put
+   JPEG, PNG or still WebP files in `~/Downloads/Cardputer Local/Gallery Source`.
+   Use up to 128 photos and 32 albums. Only immediate subfolders become albums.
+   Files must be at most 64 MiB each. Hidden entries and links are ignored.
+2. Choose **Gallery → SD** for a mounted card or **Virtual SD** with the
+   emulator stopped. Wait for completion. For Wi-Fi use the prepared library below.
+3. On the ADV, open **GALLERY**. Use arrows to select and Enter to open.
+   Turn the device clockwise for a tall image. Square and wide images need no turn.
+   At fit, Right or Up advances and Left or Down goes back.
+4. Press Enter to cycle fit → 2× → 4× → fit. Use arrows to pan while enlarged.
+   Go first resets zoom, then returns to the list, album level and Launcher.
+
+Companion prepares baseline JPEGs up to 960 × 540 and centers them without
+cropping at fit. A square uses the central 135 × 135 pixels at fit.
+The firmware streams one image at a time from SD. The Mac keeps originals.
+The current selection replaces the gallery index after verification.
+Old prepared images can remain on a physical card even when no longer listed.
+Empty physical sync is refused. Never rely on removing an item from the
+source folder to erase the SD copy.
 
 ## Video on rc6
 
@@ -242,3 +280,23 @@ All application controls, statuses and native dialogs are English. Book, note an
 transcript contents may retain Cyrillic. `ABVX_SD_ROOT` supports an explicitly
 selected synthetic directory for native-app capture; it is not a connected-card
 claim. See [local media and capture](EMULATOR_MEDIA.md).
+
+## Wireless video and Gallery
+
+Requires RC9 firmware and Companion together. The [HOME transfer and playback check](HARDWARE_ACCEPTANCE.md#home-video-and-gallery--2027-01-01) passed on ADV. DIRECT is pending.
+
+1. Edit **Lists** or the folders in **Gallery Source**. Stop the emulator and
+   refresh **Virtual SD** after changes. Preview reads that saved snapshot.
+2. Open **Transfer** on ADV. In Companion choose **WI-FI → Video** or
+   **Gallery → Preview**. Check the old and new folders and select files.
+3. Choose **Sync**. Each selection adopts all its prepared folder memberships.
+   Select all items in a playlist to apply its order. Unselected items retain
+   their relative order. A matching file is verified and reused.
+4. After interruption reopen Transfer and repeat Preview and Sync with the
+   same selection. A verified partial file can resume. If only publication
+   failed, completed files can be reused.
+
+Only prepared PAV and JPEG files up to 32 MiB each are eligible. Use a reader
+for larger clips, startup video or libraries beyond the 1 GiB Virtual SD limit.
+Wireless sync does not prune unused files. Conflicting names and ambiguous
+folders stop the operation. Only selected files are checked for integrity.
